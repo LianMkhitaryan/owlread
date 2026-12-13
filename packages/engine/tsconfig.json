@@ -3,7 +3,8 @@
   // No DOM or browser types: the engine must stay pure TypeScript (architecture 3).
   "compilerOptions": {
     "lib": ["ES2022"],
-    "types": []
+    "types": [],
+    "resolveJsonModule": true
   },
   "include": ["src", "test"]
 }
