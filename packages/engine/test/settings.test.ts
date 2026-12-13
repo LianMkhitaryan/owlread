@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultSettings, parseSettings, RANGES, type Settings } from '../src';
+import { defaultSettings, parsePatch, parseSettings, RANGES, type Settings } from '../src';
 
 const VALID: Settings = {
   enabled: false,
@@ -193,5 +193,35 @@ describe('parseSettings', () => {
       const s = parseSettings({ colour: { theme: 'custom', custom: { ...custom, extra: '#000000' } } });
       expect(s.colour.custom).toEqual(custom);
     });
+  });
+});
+
+describe('parsePatch', () => {
+  it('keeps only valid, known fields', () => {
+    const patch = parsePatch({
+      enabled: false,
+      text: { sizePercent: 180, font: 'comic-sans', extra: 1 },
+      colour: { brightness: 'dim' },
+      unknown: { a: 1 },
+    });
+    expect(patch).toEqual({ enabled: false, text: { sizePercent: 180 } });
+  });
+
+  it('returns an empty patch for non-object input', () => {
+    for (const input of [undefined, null, 42, 'x', []]) expect(parsePatch(input)).toEqual({});
+  });
+
+  it('clamps numbers and leaves out NaN, so a lower layer applies', () => {
+    expect(parsePatch({ text: { sizePercent: 9999, lineHeight: NaN } })).toEqual({ text: { sizePercent: 400 } });
+  });
+
+  it('keeps null as "off"', () => {
+    expect(parsePatch({ text: { lineHeight: null } })).toEqual({ text: { lineHeight: null } });
+  });
+
+  it('ignores inherited and prototype keys', () => {
+    const input = JSON.parse('{"__proto__": {"enabled": false}, "text": {"__proto__": {"sizePercent": 300}}}');
+    expect(parsePatch(input)).toEqual({});
+    expect(parsePatch(Object.create({ enabled: false }))).toEqual({});
   });
 });

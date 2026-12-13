@@ -66,3 +66,12 @@ export interface Settings {
   cleanup: CleanupSettings;
   aids: AidsSettings;
 }
+
+export const SETTINGS_GROUPS = ['text', 'colour', 'cleanup', 'aids'] as const;
+export type SettingsGroup = (typeof SETTINGS_GROUPS)[number];
+
+/** Path of one setting, such as "enabled" or "text.sizePercent". */
+export type SettingPath = 'enabled' | { [G in SettingsGroup]: `${G}.${keyof Settings[G] & string}` }[SettingsGroup];
+
+/** Partial settings for one layer (preset, profile or per-site override). */
+export type SettingsPatch = { enabled?: boolean } & { [G in SettingsGroup]?: Partial<Settings[G]> };
