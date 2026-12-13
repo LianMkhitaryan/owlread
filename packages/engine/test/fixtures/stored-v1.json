@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "activeProfileId": "profile-glasses",
+  "profiles": [
+    {
+      "id": "profile-glasses",
+      "updatedAt": 1765584000000,
+      "deviceId": "device-laptop",
+      "name": "With glasses",
+      "preset": "comfort",
+      "settings": { "text": { "sizePercent": 130, "lineHeight": 1.6 }, "colour": { "theme": "dark-soft" } }
+    }
+  ],
+  "sites": [
+    {
+      "id": "site-example",
+      "updatedAt": 1765584000000,
+      "deviceId": "device-laptop",
+      "host": "news.example.org",
+      "wholeDomain": false,
+      "settings": { "enabled": false }
+    }
+  ],
+  "consents": { "sync": false }
+}
