@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clamp, defaultSettings, parseSettings, RANGES, type Settings } from '../src';
+import { defaultSettings, parseSettings, RANGES, type Settings } from '../src';
 
 const VALID: Settings = {
   enabled: false,
@@ -49,26 +49,6 @@ describe('defaultSettings', () => {
 
   it('is within its own ranges', () => {
     expect(parseSettings(defaultSettings())).toEqual(defaultSettings());
-  });
-});
-
-describe('clamp', () => {
-  const range = { min: 1, max: 3 };
-
-  it('keeps values inside the range and clamps the rest', () => {
-    expect(clamp(2, range, 2)).toBe(2);
-    expect(clamp(0, range, 2)).toBe(1);
-    expect(clamp(9, range, 2)).toBe(3);
-  });
-
-  it('gives the fallback, not a range end, for NaN and Infinity', () => {
-    expect(clamp(NaN, range, 2)).toBe(2);
-    expect(clamp(Infinity, range, 2)).toBe(2);
-    expect(clamp(-Infinity, range, 2)).toBe(2);
-  });
-
-  it('keeps text at its default size for a broken value', () => {
-    expect(clamp(NaN, RANGES.sizePercent, defaultSettings().text.sizePercent)).toBe(100);
   });
 });
 
@@ -160,6 +140,12 @@ describe('parseSettings', () => {
       cleanup: 'all',
     });
     expect(s).toEqual(defaultSettings());
+  });
+
+  it('keeps the default text size for a broken number, never the minimum', () => {
+    for (const sizePercent of [NaN, Infinity, -Infinity]) {
+      expect(parseSettings({ text: { sizePercent } }).text.sizePercent).toBe(100);
+    }
   });
 
   it('accepts null to turn line height and line width off', () => {
