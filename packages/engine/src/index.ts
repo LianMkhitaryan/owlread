@@ -18,3 +18,13 @@ export {
   type StoredData,
 } from './settings/stored';
 export { loadStoredData, MIGRATIONS, SCHEMA_VERSION, type LoadOptions, type LoadResult, type Migration } from './settings/migrate';
+export {
+  ROOT_ATTRIBUTE,
+  TEXT_CSS,
+  TEXT_FEATURES,
+  TEXT_VARIABLES,
+  textStyle,
+  type TextFeature,
+  type TextStyle,
+  type TextVariable,
+} from './css/text';
