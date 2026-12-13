@@ -4,3 +4,16 @@ export * from './settings/types';
 export { defaultSettings, RANGES } from './settings/defaults';
 export { parsePatch, parseSettings, SETTING_PATHS } from './settings/parse';
 export { LAYER_ORDER, resolveSettings, type LayerName, type Layers, type ResolvedSettings } from './resolve/resolve';
+export {
+  emptyStoredData,
+  MAX_NAME_LENGTH,
+  normaliseHost,
+  parseStoredData,
+  PRESETS,
+  type Consents,
+  type ItemMeta,
+  type PresetId,
+  type Profile,
+  type SiteOverride,
+  type StoredData,
+} from './settings/stored';
