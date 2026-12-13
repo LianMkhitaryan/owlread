@@ -56,15 +56,19 @@ describe('clamp', () => {
   const range = { min: 1, max: 3 };
 
   it('keeps values inside the range and clamps the rest', () => {
-    expect(clamp(2, range)).toBe(2);
-    expect(clamp(0, range)).toBe(1);
-    expect(clamp(9, range)).toBe(3);
+    expect(clamp(2, range, 2)).toBe(2);
+    expect(clamp(0, range, 2)).toBe(1);
+    expect(clamp(9, range, 2)).toBe(3);
   });
 
-  it('gives the minimum for NaN and Infinity', () => {
-    expect(clamp(NaN, range)).toBe(1);
-    expect(clamp(Infinity, range)).toBe(1);
-    expect(clamp(-Infinity, range)).toBe(1);
+  it('gives the fallback, not a range end, for NaN and Infinity', () => {
+    expect(clamp(NaN, range, 2)).toBe(2);
+    expect(clamp(Infinity, range, 2)).toBe(2);
+    expect(clamp(-Infinity, range, 2)).toBe(2);
+  });
+
+  it('keeps text at its default size for a broken value', () => {
+    expect(clamp(NaN, RANGES.sizePercent, defaultSettings().text.sizePercent)).toBe(100);
   });
 });
 

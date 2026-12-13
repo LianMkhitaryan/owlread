@@ -9,14 +9,18 @@ const isPlainObject = (value: unknown): value is PlainObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const asObject = (value: unknown): PlainObject => (isPlainObject(value) ? value : {});
 
-/** Clamps to the range; a non-finite value (NaN, Infinity) gives the range minimum. */
-export function clamp(value: number, range: NumberRange): number {
-  if (!Number.isFinite(value)) return range.min;
-  return Math.min(range.max, Math.max(range.min, value));
+const limit = (value: number, range: NumberRange): number => Math.min(range.max, Math.max(range.min, value));
+
+/**
+ * Clamps to the range. A non-finite value (NaN, Infinity) gives the fallback, normally the
+ * setting's default, never a range end: a broken value must not shrink text to the minimum.
+ */
+export function clamp(value: number, range: NumberRange, fallback: number): number {
+  return Number.isFinite(value) ? limit(value, range) : fallback;
 }
 
 function readOptionalNumber(value: unknown, range: NumberRange): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? clamp(value, range) : undefined;
+  return typeof value === 'number' && Number.isFinite(value) ? limit(value, range) : undefined;
 }
 
 function readNumber(value: unknown, range: NumberRange, fallback: number): number {
