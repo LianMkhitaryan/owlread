@@ -2,4 +2,5 @@
 // Pure TypeScript, no browser APIs (architecture 3).
 export * from './settings/types';
 export { defaultSettings, RANGES } from './settings/defaults';
-export { parseSettings } from './settings/parse';
+export { parsePatch, parseSettings, SETTING_PATHS } from './settings/parse';
+export { LAYER_ORDER, resolveSettings, type LayerName, type Layers, type ResolvedSettings } from './resolve/resolve';

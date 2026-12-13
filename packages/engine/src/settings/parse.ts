@@ -1,98 +1,111 @@
 // Turns untrusted input (storage, imported files) into valid settings (architecture 10.1).
-// Unknown fields are dropped; wrong types fall back to the default; numbers are clamped.
+// Unknown fields are dropped, invalid values are left out (so the default or a lower layer
+// applies, never a range end), and numbers are clamped.
+import { applyPatch, fixCustomTheme } from './apply';
 import { defaultSettings, RANGES } from './defaults';
-import { FONTS, THEMES, type CustomTheme, type NumberRange, type Settings } from './types';
+import {
+  FONTS,
+  SETTINGS_GROUPS,
+  THEMES,
+  type CustomTheme,
+  type NumberRange,
+  type SettingPath,
+  type Settings,
+  type SettingsGroup,
+  type SettingsPatch,
+} from './types';
 
 type PlainObject = Record<string, unknown>;
+/** Returns the valid value, or undefined to leave the field out. */
+type Reader = (value: unknown) => unknown;
 
 const isPlainObject = (value: unknown): value is PlainObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const asObject = (value: unknown): PlainObject => (isPlainObject(value) ? value : {});
+const ownValue = (source: PlainObject, key: string): unknown => (Object.hasOwn(source, key) ? source[key] : undefined);
 
 const clampToRange = (value: number, range: NumberRange): number => Math.min(range.max, Math.max(range.min, value));
 
-/**
- * A finite number is clamped; anything else (NaN, Infinity, wrong type) is undefined, so callers
- * use the setting's default, never a range end: a broken value must not shrink text to the minimum.
- */
-function readOptionalNumber(value: unknown, range: NumberRange): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? clampToRange(value, range) : undefined;
-}
+const readNumber =
+  (range: NumberRange): Reader =>
+  (value) =>
+    typeof value === 'number' && Number.isFinite(value) ? clampToRange(value, range) : undefined;
 
-function readNumber(value: unknown, range: NumberRange, fallback: number): number {
-  return readOptionalNumber(value, range) ?? fallback;
-}
+/** null means "off" and is kept. */
+const readNullableNumber = (range: NumberRange): Reader => {
+  const readInRange = readNumber(range);
+  return (value) => (value === null ? null : readInRange(value));
+};
 
-/** null means "off" and is kept; anything else invalid falls back. */
-function readNullableNumber(value: unknown, range: NumberRange, fallback: number | null): number | null {
-  if (value === null) return null;
-  return readOptionalNumber(value, range) ?? fallback;
-}
+const readBoolean: Reader = (value) => (typeof value === 'boolean' ? value : undefined);
 
-function readBoolean(value: unknown, fallback: boolean): boolean {
-  return typeof value === 'boolean' ? value : fallback;
-}
-
-function readOneOf<T extends string>(value: unknown, options: readonly T[], fallback: T): T {
-  return options.includes(value as T) ? (value as T) : fallback;
-}
+const readOneOf =
+  (options: readonly string[]): Reader =>
+  (value) =>
+    typeof value === 'string' && options.includes(value) ? value : undefined;
 
 const HEX_COLOUR = /^#[0-9a-f]{6}$/i;
 const isHexColour = (value: unknown): value is string => typeof value === 'string' && HEX_COLOUR.test(value);
 
-function readCustomTheme(value: unknown): CustomTheme | undefined {
+const readCustomTheme: Reader = (value): CustomTheme | undefined => {
   if (!isPlainObject(value)) return undefined;
   const { background, text, link } = value;
-  if (isHexColour(background) && isHexColour(text) && isHexColour(link)) {
-    return { background, text, link };
+  return isHexColour(background) && isHexColour(text) && isHexColour(link) ? { background, text, link } : undefined;
+};
+
+// One reader per field. The type check makes a new settings field fail to compile until it has a reader.
+const FIELDS = {
+  text: {
+    font: readOneOf(FONTS),
+    sizePercent: readNumber(RANGES.sizePercent),
+    siteZoomPercent: readNumber(RANGES.siteZoomPercent),
+    weight: readNumber(RANGES.weight),
+    spacing: readNumber(RANGES.spacing),
+    spacingLinked: readBoolean,
+    letterSpacingEm: readNumber(RANGES.letterSpacingEm),
+    wordSpacingEm: readNumber(RANGES.wordSpacingEm),
+    lineHeight: readNullableNumber(RANGES.lineHeight),
+    maxLineWidthCh: readNullableNumber(RANGES.maxLineWidthCh),
+    noJustify: readBoolean,
+  },
+  colour: {
+    theme: readOneOf(THEMES),
+    custom: readCustomTheme,
+    brightness: readNumber(RANGES.brightness),
+    contrast: readNumber(RANGES.contrast),
+    underlineLinks: readBoolean,
+  },
+  cleanup: { removeTextShadow: readBoolean, stopAnimations: readBoolean },
+  aids: { readingRuler: readBoolean },
+} satisfies { [G in SettingsGroup]: { [K in keyof Required<Settings[G]>]: Reader } };
+
+/** Every setting path, for code that lists all settings (such as each value's layer). */
+export const SETTING_PATHS: readonly SettingPath[] = [
+  'enabled',
+  ...SETTINGS_GROUPS.flatMap((group) => Object.keys(FIELDS[group]).map((key) => `${group}.${key}` as SettingPath)),
+];
+
+/** Validates a partial settings object: keeps only valid, known fields. */
+export function parsePatch(input: unknown): SettingsPatch {
+  const raw = asObject(input);
+  const patch: PlainObject = {};
+  const enabled = readBoolean(ownValue(raw, 'enabled'));
+  if (enabled !== undefined) patch.enabled = enabled;
+  for (const group of SETTINGS_GROUPS) {
+    const source = asObject(ownValue(raw, group));
+    const values: PlainObject = {};
+    for (const [key, read] of Object.entries(FIELDS[group])) {
+      const value = read(ownValue(source, key));
+      if (value !== undefined) values[key] = value;
+    }
+    if (Object.keys(values).length > 0) patch[group] = values;
   }
-  return undefined;
+  return patch as SettingsPatch;
 }
 
 export function parseSettings(input: unknown): Settings {
-  const defaults = defaultSettings();
-  const raw = asObject(input);
-  const text = asObject(raw.text);
-  const colour = asObject(raw.colour);
-  const cleanup = asObject(raw.cleanup);
-  const aids = asObject(raw.aids);
-
-  const settings: Settings = {
-    enabled: readBoolean(raw.enabled, defaults.enabled),
-    text: {
-      font: readOneOf(text.font, FONTS, defaults.text.font),
-      sizePercent: readNumber(text.sizePercent, RANGES.sizePercent, defaults.text.sizePercent),
-      weight: readNumber(text.weight, RANGES.weight, defaults.text.weight),
-      spacing: readNumber(text.spacing, RANGES.spacing, defaults.text.spacing),
-      spacingLinked: readBoolean(text.spacingLinked, defaults.text.spacingLinked),
-      lineHeight: readNullableNumber(text.lineHeight, RANGES.lineHeight, defaults.text.lineHeight),
-      maxLineWidthCh: readNullableNumber(text.maxLineWidthCh, RANGES.maxLineWidthCh, defaults.text.maxLineWidthCh),
-      noJustify: readBoolean(text.noJustify, defaults.text.noJustify),
-    },
-    colour: {
-      theme: readOneOf(colour.theme, THEMES, defaults.colour.theme),
-      brightness: readNumber(colour.brightness, RANGES.brightness, defaults.colour.brightness),
-      contrast: readNumber(colour.contrast, RANGES.contrast, defaults.colour.contrast),
-      underlineLinks: readBoolean(colour.underlineLinks, defaults.colour.underlineLinks),
-    },
-    cleanup: {
-      removeTextShadow: readBoolean(cleanup.removeTextShadow, defaults.cleanup.removeTextShadow),
-      stopAnimations: readBoolean(cleanup.stopAnimations, defaults.cleanup.stopAnimations),
-    },
-    aids: { readingRuler: readBoolean(aids.readingRuler, defaults.aids.readingRuler) },
-  };
-
-  // Optional fields are left out when missing or invalid (exactOptionalPropertyTypes).
-  const zoom = readOptionalNumber(text.siteZoomPercent, RANGES.siteZoomPercent);
-  if (zoom !== undefined) settings.text.siteZoomPercent = zoom;
-  const letter = readOptionalNumber(text.letterSpacingEm, RANGES.letterSpacingEm);
-  if (letter !== undefined) settings.text.letterSpacingEm = letter;
-  const word = readOptionalNumber(text.wordSpacingEm, RANGES.wordSpacingEm);
-  if (word !== undefined) settings.text.wordSpacingEm = word;
-  const custom = readCustomTheme(colour.custom);
-  if (custom) settings.colour.custom = custom;
-  // A custom theme without valid colours falls back to the site's own colours.
-  if (settings.colour.theme === 'custom' && !custom) settings.colour.theme = 'site';
-
+  const settings = defaultSettings();
+  applyPatch(settings, parsePatch(input));
+  fixCustomTheme(settings);
   return settings;
 }
