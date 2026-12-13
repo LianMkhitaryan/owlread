@@ -19,10 +19,10 @@ type PlainObject = Record<string, unknown>;
 /** Returns the valid value, or undefined to leave the field out. */
 type Reader = (value: unknown) => unknown;
 
-const isPlainObject = (value: unknown): value is PlainObject =>
+export const isPlainObject = (value: unknown): value is PlainObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const asObject = (value: unknown): PlainObject => (isPlainObject(value) ? value : {});
-const ownValue = (source: PlainObject, key: string): unknown => (Object.hasOwn(source, key) ? source[key] : undefined);
+export const ownValue = (source: PlainObject, key: string): unknown => (Object.hasOwn(source, key) ? source[key] : undefined);
 
 const clampToRange = (value: number, range: NumberRange): number => Math.min(range.max, Math.max(range.min, value));
 

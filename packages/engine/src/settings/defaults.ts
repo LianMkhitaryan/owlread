@@ -13,7 +13,7 @@ export const RANGES = {
   lineHeight: { min: 1, max: 3 },
   // Never below 13 characters per line (6.2).
   maxLineWidthCh: { min: 13, max: 200 },
-  // Proposed range, tuned in the theme steps (15, steps 9 and 10); Dark Reader's typings allow 0 to 100+.
+  // Proposed range, tuned when brightness and contrast are built; Dark Reader's typings allow 0 to 100+.
   brightness: { min: 50, max: 150 },
   contrast: { min: 50, max: 150 },
 } as const satisfies Record<string, NumberRange>;
