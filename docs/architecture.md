@@ -72,6 +72,7 @@ Site's own dark mode: when a site offers one (prefers-color-scheme or a known to
 Stylesheet fetch (rule 2 exception): only the background worker fetches, and only URLs that appear as <link rel=stylesheet> in the sender's own tab and frame (checked with sender.tab and sender.frameId); http and https only; no cookies (credentials: omit); text/css responses only; at most 2 MB; 10-second timeout.
 Spike first, with exit criteria: added size under 300 KB; theme stage under 50 ms on the reference page; styles added by scripts (CSSOM insertRule, CSS-in-JS) covered; memory on a page with 30 iframes under 15 MB extra; plus Firefox checks (site access at install, main-world scripts, zoom control, extension e2e tooling).
 Fallback if the spike fails: an engine-native theme with a simple palette (background, text, links) and no stylesheet analysis.
+Spike result (Dec 13, 2026, docs/spikes/01-dark-reader.md): all criteria met except speed; Dark Reader adds about 150 to 450 ms of main-thread work per page load on real sites. Kept anyway, with a real-page speed budget instead of the 50 ms limit: Dark Reader's extra main-thread work, median over the top-20 site tests (11), under 400 ms per page load, measured as in the spike note. Slow sites can use per-site safe mode (6.5).
 
 ### 6.4 Clean-up and aids
 Remove text-shadow; pause animations, autoplay and GIFs; respect prefers-reduced-motion; underline links; ruler overlay in its own shadow root, never blocking clicks.
@@ -123,7 +124,7 @@ Site tests, growing in two steps:
 - Top-20 sites (before beta): saved copies, run on every PR that touches page changes. Copies are never committed to this public repo; they are stored as release assets in a separate private repo (CI cache alone is deleted after 7 days unused).
 - Top-100 sites (before 1.0): live, once a week on a schedule.
 Checks, each compared with the same page with Owlread off: new horizontal scrollbar, overlapping text, icon fonts replaced, page script errors. A site counts as broken if any check fails. Goal: under 2% of sites broken.
-Performance, on a reference article page and an iframe-heavy page: text stage under 5 ms; theme stage under 50 ms; under 15 MB extra memory per tab; no visible flash (first-paint screenshot). CI benchmarks use the median of 5 runs and fail the PR on a 20% slowdown.
+Performance, on a reference article page and an iframe-heavy page: text stage under 5 ms; theme stage within the real-page budget (6.3); under 15 MB extra memory per tab; no visible flash (first-paint screenshot). CI benchmarks use the median of 5 runs and fail the PR on a 20% slowdown.
 
 ## 12. Room to grow
 Reader mode, read-aloud, focus mode, PDF, optional colour vision and dyslexia modules, and engine reuse in desktop or mobile apps.
@@ -156,14 +157,15 @@ Approved (Nov 21, 2026): 1 local + opt-in sync; 2 file export, no server; 3 Dark
 Approved (Nov 22, 2026), from the independent review: milestones (1.1); sync-ready settings, sync limits and private windows (5); theme frames, forced colours, stylesheet-fetch limits, spike exit criteria and fallback (6.3); kill-switch thresholds (6.5); diagnostics (6.7); no-flash pre-style and shadow-root details (7); UI accessibility target (9); permissions without tabs (10); test tooling, site tests and budgets (11); backend readiness (12.1); release process (16).
 Approved (Nov 22, 2026), from the tools comparison research: smaller first release and early testing (1.1); spacing, font, weight, minimum line width and keeping the reader's place (6.2); image dimming and the site's own dark mode (6.3); evidence labels (6.6); a wizard that measures reading (9); desktop app plan (12.2).
 Approved (Nov 22, 2026): preset names by effect, with one neutral line (5); multiple personal profiles and wide ranges (5); no prescription input (5).
+Approved (Dec 13, 2026), from the Dark Reader spike: keep Dark Reader with a real-page speed budget (6.3).
 Open: browser-only v1 (no desktop or mobile app in v1); Firefox add-on id (16).
 
 ## 15. Order of work (small PRs)
 One PR per step, on a branch, into develop. About 300 changed lines per PR at most (generated files excluded).
 Beta 0.1:
 1. Skeleton: pnpm workspace, WXT, TypeScript, empty engine and extension; SECURITY.md and Dependabot (10.2, 10.3). Done.
-2. Lint and CI: GitHub Actions runs lint (including the engine browser-API ban, the network rule and security rules) and a dependency audit on every PR into develop and main; tests join CI as they are added.
-3. Spike: Dark Reader, plus Firefox checks (zoom, site access, main-world script). Findings note; spike code not merged.
+2. Lint and CI: GitHub Actions runs lint (including the engine browser-API ban, the network rule and security rules) and a dependency audit on every PR into develop and main; tests join CI as they are added. Done.
+3. Spike: Dark Reader, plus Firefox checks (zoom, site access, main-world script). Findings note; spike code not merged. Done (docs/spikes/01-dark-reader.md).
 4. Engine settings and tests: profiles, ids, updatedAt, consents, migrations (5).
 5. Text stage, part 1: size, font, spacing, line height, line width, plus the off switch.
 6. Text stage, part 2: shadow roots and page watcher, keeping the reader's place, plus the first end-to-end tests (Chromium and Firefox).
