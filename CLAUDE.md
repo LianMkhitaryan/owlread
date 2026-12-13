@@ -29,6 +29,7 @@ TypeScript, WXT (MV3), Svelte, pnpm workspace (engine package with no browser AP
 2. Follow the order in architecture section 15: one small PR per step, on a branch, into develop (develop merges to main only for releases).
 3. Test the engine. Explain each PR in 3 to 5 short lines.
 4. Follow the security rules in architecture section 10.
+5. Docs, PRs and commits: follow /owlread-docs. Review code with /owlread-review before asking for a merge.
 
 ## Status
 Architecture: section 14 lists what is approved, proposed and open.
