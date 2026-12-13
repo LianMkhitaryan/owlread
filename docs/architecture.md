@@ -58,7 +58,7 @@ Check Firefox per-site zoom control in the spike.
 ### 6.2 Text
 One stylesheet at document_start; text containers only; global text size (6.1); em units; skip icon fonts.
 Letter and word spacing linked: widening letters without widening words slowed reading (Galliussi et al. 2020, children with and without dyslexia); no low-vision study shows a speed gain from extra spacing, so it is a comfort option (6.6).
-Font: bundled Atkinson Hyperlegible as the default, with alternatives; described as "designed for distinct letters", not as proven.
+Font: the site's own font by default (defaults stay light, 6.6); bundled Atkinson Hyperlegible is the first choice when a font is chosen, with alternatives; described as "designed for distinct letters", not as proven.
 Weight: the default avoids thin text rather than adding bold; extra weight with outline fallback is a comfort option.
 Line width: off by default; at large sizes it never goes below 13 characters per line, since low-vision readers need about 8 to 13 for near-full speed (Atilgan, Xiong and Legge 2020).
 Keep the reader's place: when settings change (live preview, profile switch), the text under the reader stays in view (scroll anchoring).
@@ -158,6 +158,7 @@ Approved (Nov 22, 2026), from the independent review: milestones (1.1); sync-rea
 Approved (Nov 22, 2026), from the tools comparison research: smaller first release and early testing (1.1); spacing, font, weight, minimum line width and keeping the reader's place (6.2); image dimming and the site's own dark mode (6.3); evidence labels (6.6); a wizard that measures reading (9); desktop app plan (12.2).
 Approved (Nov 22, 2026): preset names by effect, with one neutral line (5); multiple personal profiles and wide ranges (5); no prescription input (5).
 Approved (Dec 13, 2026), from the Dark Reader spike: keep Dark Reader with a real-page speed budget (6.3).
+Approved (Dec 13, 2026): default font is the site's own; Atkinson Hyperlegible when a font is chosen (6.2).
 Open: browser-only v1 (no desktop or mobile app in v1); Firefox add-on id (16).
 
 ## 15. Order of work (small PRs)
