@@ -49,14 +49,15 @@ Simple slider blends a preset's light and maximum ends; Advanced edits any field
 Stages in order: text, theme, clean-up and aids. Each has apply/update/remove; one failing doesn't stop the others.
 
 ### 6.1 Size
-Global text size: CSS, applied by the text stage (6.2) to text containers only; layout boxes are not resized. No browser zoom, so nothing about visited sites is stored in the browser.
+Global text size: CSS, applied by the text stage (6.2) to text containers only; page layout boxes are not resized. No browser zoom, so nothing about visited sites is stored in the browser.
 Per-site size: browser zoom (tabs.setZoom, per-origin) only on sites where the user sets a size themselves. Owlread records those origins; turning Owlread off for a site, or entirely, restores the zoom it had before. The browser's own zoom list then holds only sites the user chose. Uninstall can't run cleanup, so the privacy page says this.
 If the user changes zoom themselves (Ctrl +/-) on such a site, Owlread adopts it as that site's size; onZoomChange events caused by Owlread's own setZoom calls are ignored.
 Private windows: per-site zoom is per-tab only (5).
 Check Firefox per-site zoom control in the spike.
 
 ### 6.2 Text
-One stylesheet at document_start; text containers only; global text size (6.1); em units; skip icon fonts.
+One static stylesheet at document_start, with CSS variables for the values; text containers only; letter and word spacing in em units; skip icon fonts.
+Text size (6.1): CSS zoom on the outermost text containers, so line height and spacing grow with the text and nested containers don't compound. Text outside them, mostly site interface, may stay unscaled; the top-20 site tests show where this hurts (11). Spike result: docs/spikes/02-text-size.md.
 Letter and word spacing linked: widening letters without widening words slowed reading (Galliussi et al. 2020, children with and without dyslexia); no low-vision study shows a speed gain from extra spacing, so it is a comfort option (6.6).
 Font: the site's own font by default (defaults stay light, 6.6); bundled Atkinson Hyperlegible is the first choice when a font is chosen, with alternatives; described as "designed for distinct letters", not as proven.
 Weight: the default avoids thin text rather than adding bold; extra weight with outline fallback is a comfort option.
@@ -124,7 +125,7 @@ Site tests, growing in two steps:
 - Top-20 sites (before beta): saved copies, run on every PR that touches page changes. Copies are never committed to this public repo; they are stored as release assets in a separate private repo (CI cache alone is deleted after 7 days unused).
 - Top-100 sites (before 1.0): live, once a week on a schedule.
 Checks, each compared with the same page with Owlread off: new horizontal scrollbar, overlapping text, icon fonts replaced, page script errors. A site counts as broken if any check fails. Goal: under 2% of sites broken.
-Performance, on a reference article page and an iframe-heavy page: text stage under 5 ms; theme stage within the real-page budget (6.3); under 15 MB extra memory per tab; no visible flash (first-paint screenshot). CI benchmarks use the median of 5 runs and fail the PR on a 20% slowdown.
+Performance, on a reference article page and an iframe-heavy page: text stage under 5 ms of Owlread's own script time per page load, with the browser's extra style and layout work reported next to it (no limit yet); theme stage within the real-page budget (6.3); under 15 MB extra memory per tab; no visible flash (first-paint screenshot). CI benchmarks use the median of 5 runs and fail the PR on a 20% slowdown.
 
 ## 12. Room to grow
 Reader mode, read-aloud, focus mode, PDF, optional colour vision and dyslexia modules, and engine reuse in desktop or mobile apps.
@@ -159,6 +160,7 @@ Approved (Nov 22, 2026), from the tools comparison research: smaller first relea
 Approved (Nov 22, 2026): preset names by effect, with one neutral line (5); multiple personal profiles and wide ranges (5); no prescription input (5).
 Approved (Dec 13, 2026), from the Dark Reader spike: keep Dark Reader with a real-page speed budget (6.3).
 Approved (Dec 13, 2026): default font is the site's own; Atkinson Hyperlegible when a font is chosen (6.2).
+Approved (Dec 14, 2026), from the text-size spike: text size by CSS zoom on the outermost text containers, unscaled site interface accepted (6.2); the 5 ms text-stage limit covers Owlread's own script time (11).
 Open: browser-only v1 (no desktop or mobile app in v1); Firefox add-on id (16).
 
 ## 15. Order of work (small PRs)
@@ -167,7 +169,7 @@ Beta 0.1:
 1. Skeleton: pnpm workspace, WXT, TypeScript, empty engine and extension; SECURITY.md and Dependabot (10.2, 10.3). Done.
 2. Lint and CI: GitHub Actions runs lint (including the engine browser-API ban, the network rule and security rules) and a dependency audit on every PR into develop and main; tests join CI as they are added. Done.
 3. Spike: Dark Reader, plus Firefox checks (zoom, site access, main-world script). Findings note; spike code not merged. Done (docs/spikes/01-dark-reader.md).
-4. Engine settings and tests: profiles, ids, updatedAt, consents, migrations (5).
+4. Engine settings and tests: profiles, ids, updatedAt, consents, migrations (5). Done.
 5. Text stage, part 1: size, font, spacing, line height, line width, plus the off switch.
 6. Text stage, part 2: shadow roots and page watcher, keeping the reader's place, plus the first end-to-end tests (Chromium and Firefox).
 7. Popup: per-site on/off, profile switch, basic controls, the "can't reach this site" notice; first axe checks. Early testing starts.
