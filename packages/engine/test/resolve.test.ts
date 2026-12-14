@@ -18,13 +18,14 @@ describe('resolveSettings', () => {
   });
 
   it('takes per-site zoom only from the site layer (6.1)', () => {
-    const fromProfile = resolveSettings({
+    const fromOtherLayers = resolveSettings({
       preset: { text: { siteZoomPercent: 120 } },
+      domain: { text: { siteZoomPercent: 150 } },
       profile: { text: { siteZoomPercent: 200, sizePercent: 150 } },
     });
-    expect(fromProfile.settings.text.siteZoomPercent).toBeUndefined();
-    expect(fromProfile.settings.text.sizePercent).toBe(150);
-    expect(fromProfile.sources['text.siteZoomPercent']).toBe('default');
+    expect(fromOtherLayers.settings.text.siteZoomPercent).toBeUndefined();
+    expect(fromOtherLayers.settings.text.sizePercent).toBe(150);
+    expect(fromOtherLayers.sources['text.siteZoomPercent']).toBe('default');
   });
 
   it('validates raw layer data, such as values read from storage (10.1)', () => {
@@ -35,19 +36,20 @@ describe('resolveSettings', () => {
     expect(sources).not.toHaveProperty('text.bogus');
   });
 
-  it('applies preset, then profile, then site: last wins', () => {
+  it('applies preset, then profile, then whole domain, then site: last wins', () => {
     const { settings, sources } = resolveSettings({
       site: { text: { sizePercent: 300 } },
+      domain: { text: { sizePercent: 250, maxLineWidthCh: 60 }, colour: { theme: 'light-soft' } },
       preset: { text: { sizePercent: 150, lineHeight: 1.6 }, colour: { theme: 'warm' } },
-      profile: { text: { sizePercent: 200 }, colour: { theme: 'dark-soft' } },
+      profile: { text: { sizePercent: 200, maxLineWidthCh: 40 }, colour: { theme: 'dark-soft' } },
     });
-    expect(settings.text.sizePercent).toBe(300);
-    expect(settings.text.lineHeight).toBe(1.6);
-    expect(settings.colour.theme).toBe('dark-soft');
+    expect(settings.text).toMatchObject({ sizePercent: 300, lineHeight: 1.6, maxLineWidthCh: 60 });
+    expect(settings.colour.theme).toBe('light-soft');
     expect(sources).toMatchObject({
       'text.sizePercent': 'site',
       'text.lineHeight': 'preset',
-      'colour.theme': 'profile',
+      'text.maxLineWidthCh': 'domain',
+      'colour.theme': 'domain',
       'text.font': 'default',
     });
   });

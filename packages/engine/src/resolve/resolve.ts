@@ -1,10 +1,11 @@
-// Settings layers, last wins: defaults, preset, personal profile, per-site override (architecture 5).
+// Settings layers, last wins: defaults, preset, personal profile, whole-domain override, per-site
+// override (architecture 5).
 import { applyPatch, fixCustomTheme } from '../settings/apply';
 import { defaultSettings } from '../settings/defaults';
 import { parsePatch, SETTING_PATHS } from '../settings/parse';
 import type { SettingPath, Settings } from '../settings/types';
 
-export const LAYER_ORDER = ['preset', 'profile', 'site'] as const;
+export const LAYER_ORDER = ['preset', 'profile', 'domain', 'site'] as const;
 export type LayerName = 'default' | (typeof LAYER_ORDER)[number];
 
 /** Raw layer data, such as values read from storage; each layer is validated here (10.1). */
@@ -16,7 +17,7 @@ export interface ResolvedSettings {
   sources: Record<SettingPath, LayerName>;
 }
 
-// Browser zoom only on sites the user chose (5, 6.1): never from a preset or profile.
+// Browser zoom only on sites the user chose (5, 6.1): never from a preset, profile or whole-domain override.
 const SITE_ONLY = new Set<SettingPath>(['text.siteZoomPercent']);
 
 export function resolveSettings(layers: Layers): ResolvedSettings {

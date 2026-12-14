@@ -31,7 +31,7 @@ pnpm workspace: packages/engine (src/settings, resolve, css, colour, simple; tes
 
 ## 5. Settings
 Settings = { enabled; text {font: site|atkinson|verdana|system, sizePercent (global: CSS text size), siteZoomPercent? (per-site only: browser zoom), weight, spacing, spacingLinked=true, letterSpacingEm?, wordSpacingEm?, lineHeight, maxLineWidthCh|null, noJustify}; colour {theme: site|light-soft|dark-soft|warm|custom, custom?, brightness, contrast, underlineLinks}; cleanup {removeTextShadow, stopAnimations}; aids {readingRuler} }. Safe defaults; clamp out-of-range values.
-Layers, last wins: defaults, preset, personal profile, per-site override (by hostname, optional whole domain). The popup shows each value's layer.
+Layers, last wins: defaults, preset, personal profile, whole-domain override, per-site override (by hostname). Every whole-domain override above a host applies, outermost first, with the exact one on top, so turning Owlread off for a whole domain stays in force on its subdomains unless one turns it back on. The popup shows each value's layer.
 Presets are named by what they do, never by a condition: Comfort, Sharper text, Extra clear, Large print, Night. Each description may add one neutral line, such as "Some people with keratoconus start here", and never promises a benefit.
 Personal profiles: everyone's eyes differ (strong or mild short- or long-sightedness, astigmatism, mixes), so users create as many named profiles as they need (for example "With glasses", "Without glasses", "Evening"), each from a preset, from calibration or from scratch. Switch in the popup or with a shortcut; one active profile at a time.
 Ranges are wide enough for strong needs: global text size 50 to 400%, per-site zoom up to the browser maximum, letter spacing 0 to 0.5 em, word spacing 0 to 1 em, line height 1 to 3, extra weight and contrast up to the engine limits. Clamping only stops technically broken values, never "unusual" ones.
@@ -160,6 +160,7 @@ Approved (Nov 22, 2026), from the tools comparison research: smaller first relea
 Approved (Nov 22, 2026): preset names by effect, with one neutral line (5); multiple personal profiles and wide ranges (5); no prescription input (5).
 Approved (Dec 13, 2026), from the Dark Reader spike: keep Dark Reader with a real-page speed budget (6.3).
 Approved (Dec 13, 2026): default font is the site's own; Atkinson Hyperlegible when a font is chosen (6.2).
+Approved (Dec 14, 2026): whole-domain and per-site overrides stack as separate layers (5).
 Approved (Dec 14, 2026), from the text-size spike: text size by CSS zoom on the outermost text containers, unscaled site interface accepted (6.2); the 5 ms text-stage limit covers Owlread's own script time (11).
 Open: browser-only v1 (no desktop or mobile app in v1); Firefox add-on id (16).
 
