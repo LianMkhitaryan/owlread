@@ -50,7 +50,8 @@ const ID = /^[A-Za-z0-9_-]{8,64}$/;
 // (punycode for other scripts), or an IPv6 address in brackets.
 const HOST = /^(?=.{1,253}$)(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?(?:\.[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?)*|\[[0-9a-f:.]+\])$/;
 
-const isId = (value: unknown): value is string => typeof value === 'string' && ID.test(value);
+/** A valid item or device id: 8 to 64 letters, digits, hyphens or underscores. */
+export const isId = (value: unknown): value is string => typeof value === 'string' && ID.test(value);
 const isTime = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 
 /**
@@ -60,6 +61,20 @@ const isTime = (value: unknown): value is number => typeof value === 'number' &&
 export function normaliseHost(host: string): string | undefined {
   const normal = host.toLowerCase().replace(/\.$/, '');
   return HOST.test(normal) ? normal : undefined;
+}
+
+/** Sync fields for a new profile or site override (5). The caller supplies a random id and the time. */
+export function newItemMeta(id: string, now: number, deviceId: string): ItemMeta {
+  return { id, updatedAt: now, deviceId };
+}
+
+/**
+ * Marks an item as changed on this device (5). Never goes back in time, even if the clock does,
+ * and never past the largest time readMeta accepts.
+ */
+export function touchItem<T extends ItemMeta>(item: T, now: number, deviceId: string): T {
+  const updatedAt = Math.min(Number.MAX_SAFE_INTEGER, Math.max(now, item.updatedAt + 1));
+  return { ...item, updatedAt, deviceId };
 }
 
 export function emptyStoredData(schemaVersion: number): StoredData {

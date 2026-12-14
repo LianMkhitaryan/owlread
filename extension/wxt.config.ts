@@ -7,7 +7,8 @@ export default defineConfig({
     name: 'Owlread',
     description: 'Makes every web page comfortable to read, whatever your eyes.',
     // Permissions are added step by step, only when a feature needs them (architecture 10).
-    permissions: [],
+    // storage: settings, profiles and per-site overrides, on the device only (5).
+    permissions: ['storage'],
     ...(browser === 'firefox' && {
       browser_specific_settings: {
         gecko: {

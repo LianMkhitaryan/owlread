@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptyStoredData, MAX_NAME_LENGTH, normaliseHost, parseStoredData } from '../src';
+import { emptyStoredData, isId, MAX_NAME_LENGTH, newItemMeta, normaliseHost, parseStoredData, touchItem } from '../src';
 
 const meta = (id: string, updatedAt = 1000, deviceId = 'device-a1') => ({ id, updatedAt, deviceId });
 const profile = (id: string, extra: object = {}) => ({ ...meta(id), name: 'Evening', settings: {}, ...extra });
@@ -140,5 +140,31 @@ describe('parseStoredData', () => {
     expect(data.consents.sync).toBe(false);
     expect(data.profiles).toEqual([]);
     expect(parseStoredData(Object.create({ consents: { sync: true } }), 1).consents.sync).toBe(false);
+  });
+});
+
+describe('sync fields', () => {
+  it('creates item fields from an id, a time and a device id', () => {
+    expect(newItemMeta('profile-1', 1000, 'device-a1')).toEqual({ id: 'profile-1', updatedAt: 1000, deviceId: 'device-a1' });
+  });
+
+  it('touches an item with the current time and device', () => {
+    const item = { ...newItemMeta('profile-1', 1000, 'device-a1'), name: 'Evening' };
+    expect(touchItem(item, 5000, 'device-b1')).toEqual({ id: 'profile-1', updatedAt: 5000, deviceId: 'device-b1', name: 'Evening' });
+  });
+
+  it('never goes back in time when the clock is behind (5)', () => {
+    expect(touchItem(newItemMeta('profile-1', 9000, 'device-a1'), 5000, 'device-a1').updatedAt).toBe(9001);
+  });
+
+  it('never goes past the largest time a load accepts', () => {
+    const touched = touchItem(newItemMeta('profile-1', Number.MAX_SAFE_INTEGER, 'device-a1'), 5000, 'device-a1');
+    expect(touched.updatedAt).toBe(Number.MAX_SAFE_INTEGER);
+    expect(parseStoredData({ profiles: [{ ...touched, name: 'x', settings: {} }] }, 1).profiles).toHaveLength(1);
+  });
+
+  it('checks ids', () => {
+    expect(isId('0b8f3c2e-5d1a-4c3b-9e7f-2a6d8c4b1e90')).toBe(true); // a randomUUID() value
+    for (const id of ['abc', 'abc def12', 42, undefined, 'x'.repeat(65)]) expect(isId(id)).toBe(false);
   });
 });

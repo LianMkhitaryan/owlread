@@ -15,9 +15,9 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {};
  * On failure the caller keeps the raw data as it is. Reasons:
  * newer-version: written by a later Owlread; invalid: no usable schemaVersion, or a migration failed.
  */
-export type LoadResult =
-  | { ok: true; data: StoredData; migrated: boolean }
-  | { ok: false; reason: 'newer-version' | 'invalid' };
+export type LoadFailureReason = 'newer-version' | 'invalid';
+
+export type LoadResult = { ok: true; data: StoredData; migrated: boolean } | { ok: false; reason: LoadFailureReason };
 
 export interface LoadOptions {
   /** The data comes from an imported file: its consents are ignored (rule 3). */

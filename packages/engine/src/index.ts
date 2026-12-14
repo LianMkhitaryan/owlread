@@ -7,10 +7,13 @@ export { LAYER_ORDER, resolveSettings, type LayerName, type Layers, type Resolve
 export { layersFor, overridesFor, type HostOverrides } from './resolve/layers';
 export {
   emptyStoredData,
+  isId,
   MAX_NAME_LENGTH,
+  newItemMeta,
   normaliseHost,
   parseStoredData,
   PRESETS,
+  touchItem,
   type Consents,
   type ItemMeta,
   type PresetId,
@@ -18,7 +21,7 @@ export {
   type SiteOverride,
   type StoredData,
 } from './settings/stored';
-export { loadStoredData, MIGRATIONS, SCHEMA_VERSION, type LoadOptions, type LoadResult, type Migration } from './settings/migrate';
+export { loadStoredData, MIGRATIONS, SCHEMA_VERSION, type LoadFailureReason, type LoadOptions, type LoadResult, type Migration } from './settings/migrate';
 export {
   ROOT_ATTRIBUTE,
   TEXT_CSS,
