@@ -15,8 +15,8 @@
     "@owlread/engine": "workspace:*"
   },
   "devDependencies": {
-    "typescript": "6.0.3",
-    "vite": "8.3.6",
+    "typescript": "7.0.2",
+    "vite": "8.4.1",
     "wxt": "0.21.5"
   }
 }
