@@ -33,4 +33,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      # End-to-end tests with the built extension in Chromium (architecture 11).
+      - run: pnpm --filter @owlread/extension exec playwright install --with-deps chromium
+      - run: pnpm e2e
       - run: pnpm audit --audit-level high
