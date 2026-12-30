@@ -3,8 +3,9 @@
 import type { Page } from '@playwright/test';
 import { expect, owlreadTrace, storedData, test, textZoom } from './fixtures';
 
-// The content script sends no signal when it decides to do nothing, so give it a moment first.
-// expectAlive then shows it was running on the same page and chose to leave it alone.
+// The content script sends no signal when it decides to do nothing, so the 300 ms wait is a
+// heuristic. expectAlive then shows it was running on the same page: it sets a size the earlier
+// data never had, so a style applied late by mistake can't pass for it.
 async function expectUntouched(page: Page): Promise<void> {
   await page.waitForTimeout(300);
   expect(await owlreadTrace(page)).toEqual({ attribute: null, values: 0 });
@@ -12,8 +13,8 @@ async function expectUntouched(page: Page): Promise<void> {
 }
 
 async function expectAlive(page: Page, setData: (data: unknown) => Promise<void>): Promise<void> {
-  await setData(storedData(150));
-  await expect.poll(() => textZoom(page)).toBe('1.5');
+  await setData(storedData(200));
+  await expect.poll(() => textZoom(page)).toBe('2');
 }
 
 test('applies the profile text size and follows changes live', async ({ context, setData }) => {
@@ -39,9 +40,10 @@ test('leaves no trace on a site that is switched off, including its frames', asy
   const page = await context.newPage();
   await page.goto('https://site.test/');
   await expectUntouched(page);
-  const frameAttribute = await page.frameLocator('#blank').locator(':root').getAttribute('data-owlread');
-  expect(frameAttribute).toBeNull();
+  const frame = page.frames()[1]!;
+  expect(await owlreadTrace(frame)).toEqual({ attribute: null, values: 0 });
   await expectAlive(page, setData);
+  await expect.poll(() => textZoom(frame)).toBe('2');
 });
 
 test('a whole-domain off switch covers subdomains', async ({ context, setData }) => {

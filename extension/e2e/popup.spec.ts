@@ -57,7 +57,16 @@ test('shows when the whole domain is off', async ({ setData, openPopup }) => {
 test('saves no site from a private window', async ({ worker, setData, openPopup }) => {
   await setData(undefined);
   const popup = await openPopup('https://site.test/', { incognito: true });
-  await expect(popup.getByRole('switch')).toBeDisabled();
+  const toggle = popup.getByRole('switch');
+  await expect(toggle).toBeDisabled();
+  // A disabled box can't be clicked, so send the change from script: the popup's own check must stop it.
+  await toggle.evaluate((input: HTMLInputElement) => {
+    input.checked = false;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  // A size change still saves (it is not per-site), which also shows the popup was able to save.
+  await popup.getByRole('button', { name: 'Larger text' }).click();
+  await expect.poll(async () => worker.evaluate(async () => (await chrome.storage.local.get('data')).data !== undefined)).toBe(true);
   const stored = await worker.evaluate(async () => (await chrome.storage.local.get('data')).data as { sites?: unknown[] } | undefined);
   const sites = stored?.sites ?? [];
   expect(sites).toEqual([]);

@@ -1,8 +1,9 @@
 // A Chromium browser with the built extension, local test sites and helpers for stored data.
 // Test pages are served by the browser itself (page.route), so tests never reach the network.
-import { chromium, test as base, type BrowserContext, type Page, type Worker } from '@playwright/test';
+import { chromium, test as base, type BrowserContext, type Frame, type Page, type Worker } from '@playwright/test';
 
-const EXTENSION = new URL('../.output/chrome-mv3', import.meta.url).pathname;
+// Decoded, so a checkout path with spaces still works.
+const EXTENSION = decodeURIComponent(new URL('../.output/chrome-mv3', import.meta.url).pathname);
 
 /** A page with running text, an about:blank frame and a sandboxed frame. */
 export const ARTICLE = `<!doctype html><html lang="en"><head><title>Article</title></head><body>
@@ -85,11 +86,12 @@ export function storedData(sizePercent: number, sites: { host: string; wholeDoma
   };
 }
 
-/** Computed zoom of the test paragraph. */
-export const textZoom = (page: Page) => page.locator('#text').evaluate((element) => getComputedStyle(element).zoom);
+/** Computed zoom of the test paragraph, or of the first paragraph in a frame. */
+export const textZoom = (page: Page | Frame) =>
+  page.locator('#text, body > p').first().evaluate((element) => getComputedStyle(element).zoom);
 
 /** Everything Owlread could leave on a page: the root attribute and its values element. */
-export const owlreadTrace = (page: Page) =>
+export const owlreadTrace = (page: Page | Frame) =>
   page.evaluate(() => ({
     attribute: document.documentElement.getAttribute('data-owlread'),
     values: document.querySelectorAll('style[data-owlread-values]').length,
