@@ -18,8 +18,12 @@ interface Fixtures {
   extensionId: string;
   /** Replaces Owlread's stored data; undefined removes it. */
   setData: (data: unknown) => Promise<void>;
-  /** Opens the popup as a page, as if the active tab showed url. */
-  openPopup: (url: string, options?: { incognito?: boolean }) => Promise<Page>;
+  /**
+   * Opens the popup as a page, as if the active tab showed url (null: an address Owlread can't see).
+   * allSites: whether Owlread has access to every site; grant: the answer to an access request.
+   * Calls to permissions.contains and request, tabs.reload and window.close are recorded in window.calls.
+   */
+  openPopup: (url: string | null, options?: { incognito?: boolean; allSites?: boolean; grant?: boolean }) => Promise<Page>;
 }
 
 export const test = base.extend<Fixtures>({
@@ -52,12 +56,26 @@ export const test = base.extend<Fixtures>({
   openPopup: async ({ context, extensionId }, use) => {
     await use(async (url, options = {}) => {
       const page = await context.newPage();
-      // Opened as a tab, the popup would see itself as the active tab, so the tab lookup is stubbed.
+      // Opened as a tab, the popup would see itself as the active tab, so the tab lookup is stubbed,
+      // and so are the permission prompt and the tab reload, which tests can't answer or see.
       await page.addInitScript(
-        ([tabUrl, incognito]) => {
-          chrome.tabs.query = (async () => [{ url: tabUrl, incognito }]) as unknown as typeof chrome.tabs.query;
+        ([tabUrl, incognito, allSites, grant]) => {
+          const calls: unknown[][] = [];
+          (window as unknown as { calls: unknown[][] }).calls = calls;
+          const tab = { id: 7, incognito, ...(tabUrl === null ? {} : { url: tabUrl }) };
+          chrome.tabs.query = (async () => [tab]) as unknown as typeof chrome.tabs.query;
+          chrome.tabs.reload = (async (id: number) => void calls.push(['reload', id])) as unknown as typeof chrome.tabs.reload;
+          chrome.permissions.contains = (async (query: unknown) => {
+            calls.push(['contains', query]);
+            return allSites;
+          }) as unknown as typeof chrome.permissions.contains;
+          chrome.permissions.request = (async (request: unknown) => {
+            calls.push(['request', request]);
+            return grant;
+          }) as unknown as typeof chrome.permissions.request;
+          window.close = () => void calls.push(['close']);
         },
-        [url, options.incognito ?? false] as const,
+        [url, options.incognito ?? false, options.allSites ?? true, options.grant ?? true] as const,
       );
       await page.goto(`chrome-extension://${extensionId}/popup.html`);
       await page.getByRole('heading', { level: 2 }).first().waitFor();

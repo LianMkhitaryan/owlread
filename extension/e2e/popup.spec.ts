@@ -104,3 +104,51 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expectNoAxeViolations(popup);
   });
 }
+
+// Site access (9, 10): users can withhold it, and the popup offers to allow it again.
+test.describe('site access', () => {
+  const ALL_SITES_CHECK = ['contains', { origins: ['<all_urls>'] }];
+  const ALL_SITES_REQUEST = ['request', { origins: ['<all_urls>'] }];
+  const calls = (page: import('@playwright/test').Page) => page.evaluate(() => (window as unknown as { calls: unknown[][] }).calls);
+
+  test('offers to allow every site, then reloads only when asked', async ({ setData, openPopup }) => {
+    await setData(undefined);
+    const popup = await openPopup(null, { allSites: false, grant: true });
+    await expect(popup.getByText('Owlread can’t reach this page.', { exact: false })).toBeVisible();
+    await expectNoAxeViolations(popup);
+    await popup.getByRole('button', { name: 'Allow on all sites' }).click();
+    await expect(popup.getByRole('status').filter({ hasText: 'Access allowed' })).toBeVisible();
+    // Nothing reloads on its own, so nothing typed on the page is lost.
+    expect(await calls(popup)).toEqual([ALL_SITES_CHECK, ALL_SITES_REQUEST]);
+    // The same button, now Reload page, keeps keyboard focus.
+    const reload = popup.getByRole('button', { name: 'Reload page' });
+    await expect(reload).toBeFocused();
+    await expectNoAxeViolations(popup);
+    await reload.click();
+    await expect.poll(() => calls(popup)).toEqual([ALL_SITES_CHECK, ALL_SITES_REQUEST, ['reload', 7], ['close']]);
+  });
+
+  test('says so when the user refuses, and reloads nothing', async ({ setData, openPopup }) => {
+    await setData(undefined);
+    const popup = await openPopup(null, { allSites: false, grant: false });
+    await popup.getByRole('button', { name: 'Allow on all sites' }).focus();
+    await popup.keyboard.press('Enter');
+    await expect(popup.getByRole('status').filter({ hasText: 'Not allowed' })).toBeVisible();
+    await expect(popup.getByText('Owlread can’t reach this page.', { exact: false })).toHaveCount(0);
+    expect(await calls(popup)).toEqual([ALL_SITES_CHECK, ALL_SITES_REQUEST]);
+    // Focus stays on the button, and a second try asks again.
+    const allow = popup.getByRole('button', { name: 'Allow on all sites' });
+    await expect(allow).toBeFocused();
+    await allow.press('Enter');
+    await expect.poll(() => calls(popup)).toEqual([ALL_SITES_CHECK, ALL_SITES_REQUEST, ALL_SITES_REQUEST]);
+    await expect(popup.getByRole('status').filter({ hasText: 'Not allowed' })).toBeVisible();
+  });
+
+  test('offers nothing on a browser page when Owlread has access to every site', async ({ setData, openPopup }) => {
+    await setData(undefined);
+    const popup = await openPopup(null, { allSites: true });
+    await expect(popup.getByText('Browser pages and add-on stores are off limits.', { exact: false })).toBeVisible();
+    await expect(popup.getByRole('button', { name: 'Allow on all sites' })).toHaveCount(0);
+    expect(await calls(popup)).toEqual([ALL_SITES_CHECK]);
+  });
+});
