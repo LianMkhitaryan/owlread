@@ -11,6 +11,7 @@
     type StoredData,
   } from '@owlread/engine';
   import { onMount } from 'svelte';
+  import { t } from '../../lib/i18n';
   import { currentPage, type Page } from '../../lib/page';
   import { editContext, loadData, onDataChanged, updateData, type LoadedData } from '../../lib/storage';
 
@@ -101,22 +102,20 @@
 </script>
 
 <main>
-  <h1>Owlread</h1>
+  <h1>{t('extensionName')}</h1>
 
   {#if loadFailed}
-    <p class="notice" role="alert">Owlread can’t read its saved settings. Close and reopen this window to try again.</p>
+    <p class="notice" role="alert">{t('loadFailed')}</p>
   {:else if loaded === undefined || page === undefined}
-    <p>Loading…</p>
+    <p>{t('loading')}</p>
   {:else}
     {#if !loaded.writable}
       <p class="notice" role="alert">
-        {loaded.reason === 'newer-version'
-          ? 'These settings were saved by a newer version of Owlread, so they can’t be changed here. Update Owlread to change them.'
-          : 'Owlread can’t read its saved settings, so they can’t be changed.'}
+        {t(loaded.reason === 'newer-version' ? 'newerVersion' : 'unreadable')}
       </p>
     {/if}
     {#if saveFailed}
-      <p class="notice" role="alert">A change could not be saved. Close and reopen this window to try again.</p>
+      <p class="notice" role="alert">{t('saveFailed')}</p>
     {/if}
 
     <section aria-labelledby="site-heading">
@@ -131,36 +130,32 @@
             disabled={!writable || page.private}
             onchange={(event) => setSiteOn(event.currentTarget.checked)}
           />
-          On for this site
+          {t('siteOn')}
         </label>
         {#if page.private}
-          <p class="hint">Per-site settings can’t be changed in private windows yet, so no site is saved from here.</p>
+          <p class="hint">{t('privateWindow')}</p>
         {:else if !resolved.settings.enabled && resolved.sources.enabled === 'domain'}
-          <p class="hint">Turned off for the whole domain.</p>
+          <p class="hint">{t('domainOff')}</p>
         {/if}
       {:else}
-        <h2 id="site-heading">This page</h2>
-        <p class="hint">
-          {page.kind === 'file'
-            ? 'Local files use your settings for all sites. Per-site settings are for websites.'
-            : 'Owlread can’t change this page. Browser pages and add-on stores are off limits; on other sites, check Owlread’s site access.'}
-        </p>
+        <h2 id="site-heading">{t('thisPage')}</h2>
+        <p class="hint">{t(page.kind === 'file' ? 'localFile' : 'unreachable')}</p>
       {/if}
     </section>
 
     <section aria-labelledby="size-heading">
       <div class="size-heading">
-        <h2 id="size-heading">Text size, all sites</h2>
-        <output for="size">{size}%</output>
+        <h2 id="size-heading">{t('textSizeAllSites')}</h2>
+        <output for="size">{t('percent', String(size))}</output>
       </div>
       <div class="size">
         <!-- aria-disabled, not disabled, so keyboard focus stays on the button at the limit (9). -->
-        <button type="button" aria-label="Smaller text" aria-disabled={!writable || size <= RANGES.sizePercent.min} onclick={stepDown}>−</button>
+        <button type="button" aria-label={t('smallerText')} aria-disabled={!writable || size <= RANGES.sizePercent.min} onclick={stepDown}>−</button>
         <input
           id="size"
           type="range"
           aria-labelledby="size-heading"
-          aria-valuetext={`${size}%`}
+          aria-valuetext={t('percent', String(size))}
           min={RANGES.sizePercent.min}
           max={RANGES.sizePercent.max}
           step={SIZE_STEP}
@@ -168,7 +163,7 @@
           disabled={!writable}
           oninput={(event) => setSize(event.currentTarget.valueAsNumber)}
         />
-        <button type="button" aria-label="Larger text" aria-disabled={!writable || size >= RANGES.sizePercent.max} onclick={stepUp}>+</button>
+        <button type="button" aria-label={t('largerText')} aria-disabled={!writable || size >= RANGES.sizePercent.max} onclick={stepUp}>+</button>
       </div>
     </section>
   {/if}

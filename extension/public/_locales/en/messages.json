@@ -1,0 +1,23 @@
+{
+  "extensionName": { "message": "Owlread" },
+  "extensionDescription": { "message": "Makes every web page comfortable to read, whatever your eyes." },
+  "loading": { "message": "Loading…" },
+  "loadFailed": { "message": "Owlread can’t read its saved settings. Close and reopen this window to try again." },
+  "newerVersion": { "message": "These settings were saved by a newer version of Owlread, so they can’t be changed here. Update Owlread to change them." },
+  "unreadable": { "message": "Owlread can’t read its saved settings, so they can’t be changed." },
+  "saveFailed": { "message": "A change could not be saved. Close and reopen this window to try again." },
+  "siteOn": { "message": "On for this site" },
+  "privateWindow": { "message": "Per-site settings can’t be changed in private windows yet, so no site is saved from here." },
+  "domainOff": { "message": "Turned off for the whole domain." },
+  "thisPage": { "message": "This page" },
+  "localFile": { "message": "Local files use your settings for all sites. Per-site settings are for websites." },
+  "unreachable": { "message": "Owlread can’t change this page. Browser pages and add-on stores are off limits; on other sites, check Owlread’s site access." },
+  "textSizeAllSites": { "message": "Text size, all sites" },
+  "smallerText": { "message": "Smaller text" },
+  "largerText": { "message": "Larger text" },
+  "percent": {
+    "message": "$VALUE$%",
+    "description": "A text size, such as 120%.",
+    "placeholders": { "value": { "content": "$1", "example": "120" } }
+  }
+}
