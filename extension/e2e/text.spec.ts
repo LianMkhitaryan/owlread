@@ -149,3 +149,97 @@ test.describe('page watcher', () => {
     expect(settled).toBeLessThanOrEqual(11);
   });
 });
+
+// Keeping the reader's place (6.2): the text under the reader stays where it was on screen.
+test.describe("reader's place", () => {
+  const zoomOf = (page: Page, id: string) => page.locator(`#${id}`).evaluate((element) => getComputedStyle(element).zoom);
+  // The character on the reading line is noted once (window.mark) and measured again after the change.
+  const lineTop = (page: Page) =>
+    page.evaluate(() => {
+      const state = window as unknown as { mark?: Range };
+      if (!state.mark) {
+        const line = window.innerHeight / 3;
+        const position = document.caretPositionFromPoint(window.innerWidth / 2, line)!;
+        const range = document.createRange();
+        range.setStart(position.offsetNode, position.offset);
+        range.setEnd(position.offsetNode, position.offset + 1);
+        state.mark = range;
+      }
+      return Math.round(state.mark.getBoundingClientRect().top);
+    });
+
+  /** Opens host at size from, puts paragraph 40 on the reading line (shifted by offset px), then changes the size. */
+  async function changeSize(page: Page, setData: (data: unknown) => Promise<void>, host: string, from: number, to: number, offset = 0) {
+    await setData(storedData(from));
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await page.goto(`https://${host}/`);
+    await expect.poll(() => zoomOf(page, 'p40')).toBe(String(from / 100));
+    await page.evaluate((shift) => {
+      const paragraph = document.getElementById('p40')!;
+      const panel = document.getElementById('panel');
+      const top = paragraph.getBoundingClientRect().top - window.innerHeight / 3 + shift;
+      if (panel) panel.scrollBy(0, top);
+      else window.scrollBy(0, top);
+    }, offset);
+    const before = await lineTop(page);
+    await setData(storedData(to));
+    await expect.poll(() => zoomOf(page, 'p40')).toBe(String(to / 100));
+    return { before, after: await lineTop(page) };
+  }
+
+  // Within a few pixels, far less than a line; without this the text moves thousands of pixels.
+  const TOLERANCE = 8;
+
+  for (const [from, to] of [
+    [100, 150],
+    [150, 100],
+    [100, 300],
+  ] as const) {
+    test(`stays in view when the size goes from ${from}% to ${to}%`, async ({ context, setData }) => {
+      const page = await context.newPage();
+      const { before, after } = await changeSize(page, setData, 'long.test', from, to);
+      expect(Math.abs(after - before)).toBeLessThanOrEqual(TOLERANCE);
+    });
+  }
+
+  test('keeps a line in the middle of a paragraph in place', async ({ context, setData }) => {
+    const page = await context.newPage();
+    // The reading line falls inside paragraph 40, not at its top.
+    const { before, after } = await changeSize(page, setData, 'long.test', 100, 200, 40);
+    expect(Math.abs(after - before)).toBeLessThanOrEqual(TOLERANCE);
+  });
+
+  test('finds the text when the reading line falls between paragraphs', async ({ context, setData }) => {
+    const page = await context.newPage();
+    // 20 px above paragraph 40: in the gap, over the wrapper.
+    const { before, after } = await changeSize(page, setData, 'gaps.test', 100, 200, -20);
+    expect(Math.abs(after - before)).toBeLessThan(200);
+  });
+
+  test('never jumps because of a fixed box on the reading line', async ({ context, setData }) => {
+    const page = await context.newPage();
+    await setData(storedData(100));
+    await page.goto('https://fixed.test/');
+    await page.evaluate(() => window.scrollTo(0, 3000));
+    const before = await page.evaluate(() => window.scrollY);
+    await setData(storedData(200));
+    await expect.poll(() => zoomOf(page, 'p40')).toBe('2');
+    // Text inside a fixed box can't hold the reader's place, so the page doesn't scroll at all.
+    expect(await page.evaluate(() => window.scrollY)).toBe(before);
+  });
+
+  test('scrolls the panel that scrolls on an app-shell page', async ({ context, setData }) => {
+    const page = await context.newPage();
+    const { before, after } = await changeSize(page, setData, 'shell.test', 100, 150);
+    expect(Math.abs(after - before)).toBeLessThanOrEqual(TOLERANCE);
+  });
+
+  test('does not scroll a page that is at the top', async ({ context, setData }) => {
+    await setData(storedData(100));
+    const page = await context.newPage();
+    await page.goto('https://long.test/');
+    await setData(storedData(150));
+    await expect.poll(() => zoomOf(page, 'p0')).toBe('1.5');
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+});

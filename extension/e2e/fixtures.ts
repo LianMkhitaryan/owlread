@@ -12,6 +12,24 @@ export const ARTICLE = `<!doctype html><html lang="en"><head><title>Article</tit
 <script>document.getElementById('blank').contentDocument.body.innerHTML = '<p>Frame text</p>';</script>
 </body></html>`;
 
+const paragraphs = (count: number, style = '') =>
+  Array.from(
+    { length: count },
+    (_, index) => `<p id="p${index}" style="${style}">Paragraph ${index}. ${'The quick brown fox jumps over the lazy dog. '.repeat(6)}</p>`,
+  ).join('');
+
+/** Pages for keeping the reader's place (6.2), by host. */
+export const READING_PAGES: Record<string, string> = {
+  // A plain long article.
+  'long.test': `<body style="max-width: 40em; margin: auto">${paragraphs(80)}</body>`,
+  // A wrapper with a tall image block and wide gaps between paragraphs.
+  'gaps.test': `<body style="max-width: 40em; margin: auto"><div id="wrap"><div style="height: 4000px; background: #ccc"></div>${paragraphs(60, 'margin: 3em 0')}</div></body>`,
+  // A fixed box with text over the reading line and every probe point, as a newsletter modal would be.
+  'fixed.test': `<body style="max-width: 40em; margin: auto">${paragraphs(80)}<div id="modal" style="position: fixed; top: calc(100vh / 3 - 70px); height: 140px; left: 10%; right: 10%; background: #fff"><p>Subscribe to our newsletter for more articles like this one.</p></div></body>`,
+  // An app shell: the page itself doesn't scroll, its main panel does.
+  'shell.test': `<body style="margin: 0; overflow: hidden"><main id="panel" style="height: 100vh; overflow: auto; max-width: 40em; margin: auto">${paragraphs(80)}</main></body>`,
+};
+
 interface Fixtures {
   context: BrowserContext;
   worker: Worker;
@@ -35,6 +53,10 @@ export const test = base.extend<Fixtures>({
     });
     for (const host of ['site.test', 'news.site.test', 'other.test']) {
       await context.route(`https://${host}/**`, (route) => route.fulfill({ contentType: 'text/html', body: ARTICLE }));
+    }
+    for (const [host, body] of Object.entries(READING_PAGES)) {
+      const html = `<!doctype html><html lang="en"><head><title>${host}</title></head>${body}</html>`;
+      await context.route(`https://${host}/**`, (route) => route.fulfill({ contentType: 'text/html', body: html }));
     }
     await use(context);
     await context.close();
