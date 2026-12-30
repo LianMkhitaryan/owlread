@@ -7,6 +7,7 @@
 import 'virtual:owlread-text.css';
 import { layersFor, resolveSettings, ROOT_ATTRIBUTE, textStyle, type TextStyle } from '@owlread/engine';
 import { browser } from 'wxt/browser';
+import { findReadingPlace } from '../lib/anchor';
 import { onDataChanged, readData } from '../lib/storage';
 
 const NO_CHANGE: TextStyle = { features: [], variables: {} };
@@ -30,6 +31,18 @@ function frameHost(): string | null {
   if (self.origin !== 'null') return new URL(self.origin).hostname;
   return ['http:', 'https:', 'file:'].includes(location.protocol) ? location.hostname : null;
 }
+
+/** Runs a step that must never stop the settings from applying; undefined if it throws. */
+function safely<T>(step: () => T): T | undefined {
+  try {
+    return step();
+  } catch {
+    return undefined;
+  }
+}
+
+const sameStyle = (a: TextStyle, b: TextStyle): boolean =>
+  a.features.join(' ') === b.features.join(' ') && JSON.stringify(a.variables) === JSON.stringify(b.variables);
 
 export default defineUnlistedScript(() => {
   const host = frameHost();
@@ -165,7 +178,11 @@ export default defineUnlistedScript(() => {
       // Reads can finish out of order: never let an older result replace a newer one.
       if (run < applied) return;
       applied = run;
-      apply(textStyle(resolveSettings(layersFor(data, host)).settings));
+      const next = textStyle(resolveSettings(layersFor(data, host)).settings);
+      // A change while the reader is on the page keeps the text under them in view (6.2).
+      const restorePlace = sameStyle(next, current) ? undefined : safely(findReadingPlace);
+      apply(next);
+      if (restorePlace) safely(restorePlace);
     } catch {
       // Storage unavailable or the extension removed: keep the page as it is, or clean up if gone.
       // Errors will go to the diagnostics log once it exists (6.7).
