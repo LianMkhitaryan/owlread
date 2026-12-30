@@ -35,3 +35,14 @@ export function fixCustomTheme(settings: Settings): boolean {
   settings.colour.theme = 'site';
   return true;
 }
+
+/** Merges validated patches, later ones winning field by field. */
+export function mergePatches(patches: readonly SettingsPatch[]): SettingsPatch {
+  const merged: Record<string, unknown> = {};
+  for (const patch of patches) {
+    for (const [key, value] of Object.entries(patch)) {
+      merged[key] = typeof value === 'object' ? { ...(merged[key] as object | undefined), ...value } : value;
+    }
+  }
+  return merged as SettingsPatch;
+}
