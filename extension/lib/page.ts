@@ -8,6 +8,11 @@ import { browser } from 'wxt/browser';
  */
 export type Page = { kind: 'site'; host: string; private: boolean } | { kind: 'file' } | { kind: 'unreachable' };
 
+function isEdge(): boolean {
+  const data = (navigator as Navigator & { userAgentData?: { brands: { brand: string }[] } }).userAgentData;
+  return data?.brands.some((item) => item.brand === 'Microsoft Edge') ?? navigator.userAgent.includes('Edg/');
+}
+
 // Web pages where the browser never runs extension scripts: its own add-on stores and, in Firefox,
 // Mozilla's protected sites. Chrome builds also run in Edge.
 const RESTRICTED =
@@ -26,7 +31,12 @@ const RESTRICTED =
         'support.mozilla.org',
         'sync.services.mozilla.com',
       ]
-    : ['chromewebstore.google.com', 'chrome.google.com/webstore', 'microsoftedge.microsoft.com/addons'];
+    : [
+        'chromewebstore.google.com',
+        'chrome.google.com/webstore',
+        // Only Edge blocks its own store; in Chrome it is a normal site.
+        ...(isEdge() ? ['microsoftedge.microsoft.com/addons'] : []),
+      ];
 
 const isRestricted = (url: URL): boolean =>
   RESTRICTED.some((entry) => {

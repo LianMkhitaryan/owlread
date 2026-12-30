@@ -24,6 +24,7 @@
   let loadFailed = $state(false);
   let size = $state(100);
   let saveFailed = $state(false);
+  let siteSwitch = $state<HTMLInputElement>();
 
   const resolved = $derived(loaded && page?.kind === 'site' ? resolveSettings(layersFor(loaded.data, page.host)) : undefined);
   const writable = $derived(loaded?.writable === true);
@@ -43,7 +44,11 @@
     }
     // No host: no site overrides, so this is the size for all sites. While saving, the slider keeps
     // the value under the user's hand.
-    if (!saving) size = resolveSettings(layersFor(loaded.data, '')).settings.text.sizePercent;
+    if (saving) return;
+    size = resolveSettings(layersFor(loaded.data, '')).settings.text.sizePercent;
+    // Svelte skips the DOM write when the stored value is unchanged, so after a failed save the box
+    // would keep the user's click: set it directly.
+    if (siteSwitch && resolved) siteSwitch.checked = resolved.settings.enabled;
   }
 
   async function save(control: string, change: Change): Promise<void> {
@@ -59,6 +64,8 @@
       }
     } catch {
       saveFailed = true;
+      // Dropped with the failed round, so they never ride along with a later save.
+      pending.clear();
     } finally {
       saving = false;
     }
@@ -72,13 +79,17 @@
     void save('site', (data, context) => updateSite(data, host, { enabled: on }, context));
   }
 
-  // Snaps to the slider's steps, so a stored size such as 135 and the slider agree after a change.
   function setSize(value: number): void {
-    const stepped = Math.round(value / SIZE_STEP) * SIZE_STEP;
-    size = Math.min(RANGES.sizePercent.max, Math.max(RANGES.sizePercent.min, stepped));
+    const clamped = Math.min(RANGES.sizePercent.max, Math.max(RANGES.sizePercent.min, value));
+    if (!writable || clamped === size) return;
+    size = clamped;
     const sizePercent = size;
     void save('size', (data, context) => updateProfile(data, { text: { sizePercent } }, context));
   }
+
+  // One step down or up, snapped to the slider's steps, so a stored size such as 135 goes to 130 or 140.
+  const stepDown = (): void => setSize(Math.ceil(size / SIZE_STEP) * SIZE_STEP - SIZE_STEP);
+  const stepUp = (): void => setSize(Math.floor(size / SIZE_STEP) * SIZE_STEP + SIZE_STEP);
 
   onMount(() => {
     void currentPage()
@@ -115,6 +126,7 @@
           <input
             type="checkbox"
             role="switch"
+            bind:this={siteSwitch}
             checked={resolved.settings.enabled}
             disabled={!writable || page.private}
             onchange={(event) => setSiteOn(event.currentTarget.checked)}
@@ -142,7 +154,8 @@
         <output for="size">{size}%</output>
       </div>
       <div class="size">
-        <button type="button" aria-label="Smaller text" disabled={!writable || size <= RANGES.sizePercent.min} onclick={() => setSize(size - SIZE_STEP)}>−</button>
+        <!-- aria-disabled, not disabled, so keyboard focus stays on the button at the limit (9). -->
+        <button type="button" aria-label="Smaller text" aria-disabled={!writable || size <= RANGES.sizePercent.min} onclick={stepDown}>−</button>
         <input
           id="size"
           type="range"
@@ -155,7 +168,7 @@
           disabled={!writable}
           oninput={(event) => setSize(event.currentTarget.valueAsNumber)}
         />
-        <button type="button" aria-label="Larger text" disabled={!writable || size >= RANGES.sizePercent.max} onclick={() => setSize(size + SIZE_STEP)}>+</button>
+        <button type="button" aria-label="Larger text" aria-disabled={!writable || size >= RANGES.sizePercent.max} onclick={stepUp}>+</button>
       </div>
     </section>
   {/if}
@@ -249,7 +262,7 @@
     line-height: 1;
     cursor: pointer;
   }
-  button:disabled,
+  button[aria-disabled='true'],
   input:disabled {
     opacity: 0.5;
     cursor: default;
