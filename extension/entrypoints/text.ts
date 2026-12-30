@@ -12,6 +12,12 @@ import { onDataChanged, readData } from '../lib/storage';
 const NO_CHANGE: TextStyle = { features: [], variables: {} };
 // Marks Owlread's values element, so a newer copy of this script (after an update) can remove a stale one.
 const VALUES_ATTRIBUTE = 'data-owlread-values';
+// A page that keeps removing Owlread's changes wins: the watcher stops instead of fighting it (6.5).
+// Each limit is [repairs, within milliseconds]; the second catches a slow but endless fight.
+const REPAIR_LIMITS: readonly (readonly [number, number])[] = [
+  [10, 1_000],
+  [30, 10_000],
+];
 
 /**
  * The host whose per-site settings apply. about:blank and about:srcdoc frames inherit their creator's
@@ -39,26 +45,97 @@ export default defineUnlistedScript(() => {
     if (valuesElement && parent && valuesElement.parentNode !== parent) parent.append(valuesElement);
   };
 
-  const apply = (style: TextStyle): void => {
+  // Page watcher (7): pages that rewrite <html>, replace <head> or call document.open() drop the root
+  // attribute or the values element. One observer watches only those nodes, not the whole page, and
+  // only while Owlread changes something; each batch of changes puts the current style back.
+  let current = NO_CHANGE;
+  let observer: MutationObserver | undefined;
+  let watched: { root: Element | null; head: Element | null } = { root: null, head: null };
+  // Times of recent repairs, for REPAIR_LIMITS.
+  let repairs: number[] = [];
+
+  const unwatch = (): void => {
+    observer?.disconnect();
+    observer = undefined;
+    watched = { root: null, head: null };
+  };
+
+  // Observes the document (for a new <html>), the root (its attribute and children) and <head>.
+  // Called after each apply, so it follows a replaced root or head.
+  const watch = (): void => {
     const root = document.documentElement;
-    // XML and SVG documents, or a document between document.open() and write(): nothing to style.
-    if (!(root instanceof HTMLElement)) return;
-    if (style.features.length > 0) root.setAttribute(ROOT_ATTRIBUTE, style.features.join(' '));
-    else if (root.hasAttribute(ROOT_ATTRIBUTE)) root.removeAttribute(ROOT_ATTRIBUTE);
+    const head = document.head;
+    if (observer && watched.root === root && watched.head === head) return;
+    observer ??= new MutationObserver(onMutations);
+    observer.disconnect();
+    observer.observe(document, { childList: true });
+    if (root) observer.observe(root, { attributes: true, attributeFilter: [ROOT_ATTRIBUTE], childList: true });
+    if (head) observer.observe(head, { childList: true });
+    watched = { root, head };
+  };
+
+  const apply = (style: TextStyle): void => {
+    current = style;
+    const root = document.documentElement;
+    // XML and SVG documents have nothing to style, so they get no watcher. Between document.open()
+    // and write() there is no root yet: watch the document for the new one.
+    if (!(root instanceof HTMLElement)) {
+      if (root === null && style.features.length > 0) watch();
+      else unwatch();
+      return;
+    }
+    // Only real changes, so the watcher never sees its own writes as page changes.
+    const tokens = style.features.join(' ');
+    if (style.features.length > 0) {
+      if (root.getAttribute(ROOT_ATTRIBUTE) !== tokens) root.setAttribute(ROOT_ATTRIBUTE, tokens);
+    } else if (root.hasAttribute(ROOT_ATTRIBUTE)) root.removeAttribute(ROOT_ATTRIBUTE);
 
     const declarations = Object.entries(style.variables).map(([name, value]) => `${name}: ${value};`);
     if (declarations.length === 0) {
       valuesElement?.remove();
       valuesElement = undefined;
+    } else {
+      if (!valuesElement) {
+        valuesElement = document.createElement('style');
+        valuesElement.setAttribute(VALUES_ATTRIBUTE, '');
+      }
+      const text = `:root { ${declarations.join(' ')} }`;
+      if (valuesElement.textContent !== text) valuesElement.textContent = text;
+      placeValues();
+    }
+    if (style.features.length > 0) watch();
+    else unwatch();
+  };
+
+  // True when the page dropped the attribute or the values element, or moved them.
+  const needsRepair = (): boolean => {
+    const root = document.documentElement;
+    if (!(root instanceof HTMLElement)) return false;
+    if (root.getAttribute(ROOT_ATTRIBUTE) !== current.features.join(' ')) return true;
+    return valuesElement !== undefined && valuesElement.parentNode !== (document.head ?? root);
+  };
+
+  function onMutations(): void {
+    if (extensionGone()) {
+      cleanUpIfGone();
       return;
     }
-    if (!valuesElement) {
-      valuesElement = document.createElement('style');
-      valuesElement.setAttribute(VALUES_ATTRIBUTE, '');
+    // document.open() removes the page's event listeners, ours included: add them again (adding the
+    // same listener twice has no effect).
+    if (document.documentElement !== watched.root) listen();
+    // Most batches are the page adding its own scripts and styles to <head>: just follow a new root or head.
+    if (!needsRepair()) {
+      watch();
+      return;
     }
-    valuesElement.textContent = `:root { ${declarations.join(' ')} }`;
-    placeValues();
-  };
+    const now = performance.now();
+    repairs = [...repairs.filter((time) => now - time < 10_000), now];
+    if (REPAIR_LIMITS.some(([limit, within]) => repairs.filter((time) => now - time < within).length > limit)) {
+      unwatch();
+      return;
+    }
+    apply(current);
+  }
 
   const extensionGone = (): boolean => browser.runtime?.id === undefined;
   let stopListening = (): void => {};
@@ -68,6 +145,7 @@ export default defineUnlistedScript(() => {
   const cleanUpIfGone = (): void => {
     if (!extensionGone()) return;
     apply(NO_CHANGE);
+    unwatch();
     try {
       stopListening();
     } catch {
@@ -75,7 +153,6 @@ export default defineUnlistedScript(() => {
     }
     document.removeEventListener('visibilitychange', cleanUpIfGone);
     window.removeEventListener('pageshow', onPageShow);
-    document.removeEventListener('DOMContentLoaded', placeValues);
   };
 
   let started = 0;
@@ -101,9 +178,12 @@ export default defineUnlistedScript(() => {
     else if (event.persisted) void update();
   };
 
+  function listen(): void {
+    document.addEventListener('visibilitychange', cleanUpIfGone);
+    window.addEventListener('pageshow', onPageShow);
+  }
+
   void update();
   stopListening = onDataChanged(() => void update());
-  document.addEventListener('visibilitychange', cleanUpIfGone);
-  window.addEventListener('pageshow', onPageShow);
-  document.addEventListener('DOMContentLoaded', placeValues);
+  listen();
 });
