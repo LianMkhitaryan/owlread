@@ -1,6 +1,7 @@
 // @ts-check
 import js from '@eslint/js';
 import { defineConfig } from 'eslint/config';
+import svelte from 'eslint-plugin-svelte';
 import tseslint from 'typescript-eslint';
 
 // Unsafe HTML and hidden network calls, banned everywhere (architecture 10.1).
@@ -56,6 +57,14 @@ export default defineConfig(
   { ignores: ['**/node_modules/', '**/.output/', '**/.wxt/'] },
   js.configs.recommended,
   tseslint.configs.recommended,
+  // Svelte files, with TypeScript in their scripts; includes the ban on {@html} (10.1).
+  svelte.configs.recommended,
+  {
+    files: ['**/*.svelte', '**/*.svelte.ts'],
+    languageOptions: { parserOptions: { parser: tseslint.parser, extraFileExtensions: ['.svelte'] } },
+    // TypeScript already checks names, and no-undef doesn't know browser globals here.
+    rules: { 'no-undef': 'off' },
+  },
   {
     rules: {
       'no-eval': 'error',
