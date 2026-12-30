@@ -32,6 +32,15 @@ function frameHost(): string | null {
   return ['http:', 'https:', 'file:'].includes(location.protocol) ? location.hostname : null;
 }
 
+/** Runs a step that must never stop the settings from applying; undefined if it throws. */
+function safely<T>(step: () => T): T | undefined {
+  try {
+    return step();
+  } catch {
+    return undefined;
+  }
+}
+
 const sameStyle = (a: TextStyle, b: TextStyle): boolean =>
   a.features.join(' ') === b.features.join(' ') && JSON.stringify(a.variables) === JSON.stringify(b.variables);
 
@@ -171,9 +180,9 @@ export default defineUnlistedScript(() => {
       applied = run;
       const next = textStyle(resolveSettings(layersFor(data, host)).settings);
       // A change while the reader is on the page keeps the text under them in view (6.2).
-      const restorePlace = sameStyle(next, current) ? undefined : findReadingPlace();
+      const restorePlace = sameStyle(next, current) ? undefined : safely(findReadingPlace);
       apply(next);
-      restorePlace?.();
+      if (restorePlace) safely(restorePlace);
     } catch {
       // Storage unavailable or the extension removed: keep the page as it is, or clean up if gone.
       // Errors will go to the diagnostics log once it exists (6.7).

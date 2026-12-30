@@ -213,10 +213,12 @@ test.describe("reader's place", () => {
     const page = await context.newPage();
     // 20 px above paragraph 40: in the gap, over the wrapper.
     const { before, after } = await changeSize(page, setData, 'gaps.test', 100, 200, -20);
-    expect(Math.abs(after - before)).toBeLessThan(200);
+    // The nearest text is used, so it may sit a little off the line, but within a line of text.
+    expect(Math.abs(after - before)).toBeLessThanOrEqual(40);
   });
 
-  test('never jumps because of a fixed box on the reading line', async ({ context, setData }) => {
+  // Known limit: the article under such a box isn't kept either, as the probes only see the box.
+  test('skips text in a fixed box on the reading line', async ({ context, setData }) => {
     const page = await context.newPage();
     await setData(storedData(100));
     await page.goto('https://fixed.test/');
@@ -232,6 +234,34 @@ test.describe("reader's place", () => {
     const page = await context.newPage();
     const { before, after } = await changeSize(page, setData, 'shell.test', 100, 150);
     expect(Math.abs(after - before)).toBeLessThanOrEqual(TOLERANCE);
+  });
+
+  test('scrolls a fixed overlay that scrolls itself', async ({ context, setData }) => {
+    const page = await context.newPage();
+    const { before, after } = await changeSize(page, setData, 'overlay.test', 100, 200);
+    expect(Math.abs(after - before)).toBeLessThanOrEqual(TOLERANCE);
+  });
+
+  test('scrolls the page when <body> is set to scroll', async ({ context, setData }) => {
+    const page = await context.newPage();
+    const { before, after } = await changeSize(page, setData, 'body.test', 100, 200);
+    expect(Math.abs(after - before)).toBeLessThanOrEqual(TOLERANCE);
+  });
+
+  test('scrolls the page when a code block at its top is on the reading line', async ({ context, setData }) => {
+    await setData(storedData(100));
+    const page = await context.newPage();
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await page.goto('https://code.test/');
+    await expect.poll(() => zoomOf(page, 'p40')).toBe('1');
+    await page.evaluate(() => {
+      const code = document.getElementById('code')!;
+      window.scrollBy(0, code.getBoundingClientRect().top + 100 - window.innerHeight / 3);
+    });
+    const before = await lineTop(page);
+    await setData(storedData(200));
+    await expect.poll(() => zoomOf(page, 'p40')).toBe('2');
+    expect(Math.abs((await lineTop(page)) - before)).toBeLessThanOrEqual(TOLERANCE);
   });
 
   test('does not scroll a page that is at the top', async ({ context, setData }) => {

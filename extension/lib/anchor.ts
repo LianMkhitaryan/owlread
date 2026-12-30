@@ -34,25 +34,48 @@ function characterRange({ node, offset }: TextPoint): Range | undefined {
   return range;
 }
 
+/** Scrolls vertically by itself, not counting <body> when the page's own scroller is the root. */
+function scrollsVertically(element: Element, style: CSSStyleDeclaration): boolean {
+  if (element === document.body && document.scrollingElement !== element) return false;
+  return ['auto', 'scroll', 'overlay'].includes(style.overflowY) && element.scrollHeight > element.clientHeight;
+}
+
 /**
- * The element whose scroll position keeps this text in place: the nearest ancestor that scrolls
- * vertically, or the document. undefined when the text sits in a fixed or sticky box (a header, a
- * modal or a chat widget): such boxes don't move with the page, so they can't hold the reader's place.
+ * Every box that can scroll this text into place, innermost first: scrolling ancestors, then the
+ * page. Empty when the text sits in a fixed or sticky box that doesn't scroll itself (a header, a
+ * modal or a chat widget): such text doesn't move with the page, so it can't hold the reader's place.
+ * A fixed overlay that scrolls (a post opened over a feed) keeps its own scroller.
  */
-function scrollerFor(text: Text): Element | undefined {
-  let scroller: Element | undefined;
+function scrollersFor(text: Text): Element[] {
+  const scrollers: Element[] = [];
   for (let element = text.parentElement; element && element !== document.documentElement; element = element.parentElement) {
     const style = getComputedStyle(element);
-    if (style.position === 'fixed' || style.position === 'sticky') return undefined;
-    const scrolls = (style.overflowY === 'auto' || style.overflowY === 'scroll') && element.scrollHeight > element.clientHeight;
-    if (!scroller && scrolls) scroller = element;
+    if (scrollsVertically(element, style)) scrollers.push(element);
+    if (style.position === 'fixed' || style.position === 'sticky') return scrollers;
   }
-  return scroller ?? document.scrollingElement ?? undefined;
+  if (document.scrollingElement) scrollers.push(document.scrollingElement);
+  return scrollers;
+}
+
+/** A scroller's top on screen; the page's own scroller is the window, whose top is 0. */
+const boxTop = (scroller: Element): number => (scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top);
+
+/**
+ * Puts the text back, one scroller at a time from the innermost: each scrolls by how far the text
+ * moved within it, so a scroller only undoes changes inside it, and the page takes the rest.
+ */
+function restoreIn(scrollers: readonly Element[], range: Range, before: { text: number; boxes: number[] }): void {
+  scrollers.forEach((scroller, index) => {
+    const moved = range.getBoundingClientRect().top - boxTop(scroller) - (before.text - before.boxes[index]!);
+    // Instant, so a page's smooth-scroll setting doesn't animate it.
+    if (Math.abs(moved) >= 1) scroller.scrollBy({ top: moved, behavior: 'instant' });
+  });
 }
 
 /**
  * Notes the character on the reading line and its height on screen. Returns undefined while the page
- * is still loading (no layout is read then), at the top of its scroller, or when no text is there.
+ * is still loading (no layout is read then), when every box around the text is at its top, or when
+ * no text is there.
  */
 export function findReadingPlace(): RestorePlace | undefined {
   if (document.readyState === 'loading') return undefined;
@@ -61,14 +84,12 @@ export function findReadingPlace(): RestorePlace | undefined {
     for (const x of PROBE_X) {
       const point = textAt(window.innerWidth * x, line + offset);
       const range = point && characterRange(point);
-      const scroller = point && scrollerFor(point.node);
-      if (!range || !scroller || scroller.scrollTop === 0) continue;
-      const before = range.getBoundingClientRect().top;
+      if (!point || !range) continue;
+      const scrollers = scrollersFor(point.node);
+      if (!scrollers.some((scroller) => scroller.scrollTop > 0)) continue;
+      const before = { text: range.getBoundingClientRect().top, boxes: scrollers.map(boxTop) };
       return () => {
-        if (!point.node.isConnected) return;
-        const shift = range.getBoundingClientRect().top - before;
-        // Instant, so a page's smooth-scroll setting doesn't animate it.
-        if (Math.abs(shift) >= 1) scroller.scrollBy({ top: shift, behavior: 'instant' });
+        if (point.node.isConnected) restoreIn(scrollers, range, before);
       };
     }
   }
