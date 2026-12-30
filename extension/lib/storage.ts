@@ -26,12 +26,34 @@ const DEVICE_KEY = 'deviceId';
  */
 export type LoadedData = { data: StoredData; writable: true } | { data: StoredData; writable: false; reason: LoadFailureReason };
 
-export async function loadData(): Promise<LoadedData> {
+async function read(): Promise<{ loaded: LoadedData; migrated: boolean }> {
   const raw: unknown = (await browser.storage.local.get(DATA_KEY))[DATA_KEY];
   const result = loadStoredData(raw);
-  if (!result.ok) return { data: emptyStoredData(SCHEMA_VERSION), writable: false, reason: result.reason };
-  if (result.migrated) await browser.storage.local.set({ [DATA_KEY]: result.data });
-  return { data: result.data, writable: true };
+  if (!result.ok) {
+    return { loaded: { data: emptyStoredData(SCHEMA_VERSION), writable: false, reason: result.reason }, migrated: false };
+  }
+  return { loaded: { data: result.data, writable: true }, migrated: result.migrated };
+}
+
+/** Reads, migrates in memory and validates the stored data. Never writes, so content scripts can use it. */
+export async function readData(): Promise<LoadedData> {
+  return (await read()).loaded;
+}
+
+/** Like readData, and saves migrated data. For extension pages and the background only. */
+export async function loadData(): Promise<LoadedData> {
+  const { loaded, migrated } = await read();
+  if (migrated) await browser.storage.local.set({ [DATA_KEY]: loaded.data });
+  return loaded;
+}
+
+/** Calls listener whenever the stored data changes, from any part of the extension. Returns a stop function. */
+export function onDataChanged(listener: () => void): () => void {
+  const handle = (changes: Record<string, unknown>, area: string): void => {
+    if (area === 'local' && DATA_KEY in changes) listener();
+  };
+  browser.storage.onChanged.addListener(handle);
+  return () => browser.storage.onChanged.removeListener(handle);
 }
 
 /**
