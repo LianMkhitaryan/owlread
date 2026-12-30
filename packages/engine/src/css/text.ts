@@ -54,7 +54,8 @@ const inside = (feature: TextFeature): string =>
   `${root(feature)} :is(${CONTAINERS}):not(${KEEP}), ${root(feature)} :is(${CONTAINERS}) :not(${KEEP})`;
 const kept = (feature: TextFeature): string => `${root(feature)} :is(${CONTAINERS}) :is(${KEEP}), ${on(feature, CONTAINERS)}:is(${KEEP})`;
 
-export const TEXT_CSS = [
+// Pure, so bundles that only use textStyle (the content script) leave the string out.
+export const TEXT_CSS = /* @__PURE__ */ [
   // Outermost containers only, so nested ones don't compound.
   `${on('size', CONTAINERS)}:not(:is(${CONTAINERS}) *) { zoom: var(--owlread-zoom) !important; }`,
   // Set on containers and inherited; elements that set their own font-family (icons, code) keep it.

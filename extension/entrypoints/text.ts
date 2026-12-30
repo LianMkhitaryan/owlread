@@ -1,0 +1,109 @@
+// Text stage on every page and frame (architecture 6.2, 7). Listed in the manifest by wxt.config.ts.
+// It is a plain script, not a WXT content script, because WXT's content-script context sends events
+// into every page that name the extension, so pages could detect Owlread or fake those events.
+// The stylesheet comes from the manifest and stays inert until this script sets the root attribute
+// and the values, so pages where Owlread is off or changes nothing carry no trace of it.
+// Content scripts only read storage; they never write it.
+import 'virtual:owlread-text.css';
+import { layersFor, resolveSettings, ROOT_ATTRIBUTE, textStyle, type TextStyle } from '@owlread/engine';
+import { browser } from 'wxt/browser';
+import { onDataChanged, readData } from '../lib/storage';
+
+const NO_CHANGE: TextStyle = { features: [], variables: {} };
+// Marks Owlread's values element, so a newer copy of this script (after an update) can remove a stale one.
+const VALUES_ATTRIBUTE = 'data-owlread-values';
+
+/**
+ * The host whose per-site settings apply. about:blank and about:srcdoc frames inherit their creator's
+ * origin, so a site's off switch reaches them. Sandboxed frames with a real address use that address;
+ * local files have no host and get the profile only. null for data: and other documents without an
+ * address: those are left alone.
+ */
+function frameHost(): string | null {
+  if (self.origin !== 'null') return new URL(self.origin).hostname;
+  return ['http:', 'https:', 'file:'].includes(location.protocol) ? location.hostname : null;
+}
+
+export default defineUnlistedScript(() => {
+  const host = frameHost();
+  if (host === null) return;
+
+  // Values live in our own <style> element, never in the page's style attribute, so the page's own
+  // inline styles are never rewritten. It exists only while Owlread changes something.
+  let valuesElement: HTMLStyleElement | undefined;
+  for (const stale of document.querySelectorAll(`style[${VALUES_ATTRIBUTE}]`)) stale.remove();
+
+  // In <head> once it exists, so the page's own element order is kept; before that, in <html>.
+  const placeValues = (): void => {
+    const parent = document.head ?? document.documentElement;
+    if (valuesElement && parent && valuesElement.parentNode !== parent) parent.append(valuesElement);
+  };
+
+  const apply = (style: TextStyle): void => {
+    const root = document.documentElement;
+    // XML and SVG documents, or a document between document.open() and write(): nothing to style.
+    if (!(root instanceof HTMLElement)) return;
+    if (style.features.length > 0) root.setAttribute(ROOT_ATTRIBUTE, style.features.join(' '));
+    else if (root.hasAttribute(ROOT_ATTRIBUTE)) root.removeAttribute(ROOT_ATTRIBUTE);
+
+    const declarations = Object.entries(style.variables).map(([name, value]) => `${name}: ${value};`);
+    if (declarations.length === 0) {
+      valuesElement?.remove();
+      valuesElement = undefined;
+      return;
+    }
+    if (!valuesElement) {
+      valuesElement = document.createElement('style');
+      valuesElement.setAttribute(VALUES_ATTRIBUTE, '');
+    }
+    valuesElement.textContent = `:root { ${declarations.join(' ')} }`;
+    placeValues();
+  };
+
+  const extensionGone = (): boolean => browser.runtime?.id === undefined;
+  let stopListening = (): void => {};
+  // After an update or uninstall this script is orphaned and storage events stop: take every change
+  // off the page (7). Nothing tells an orphaned script, so this runs when the tab is shown again; a tab
+  // that stays visible keeps its styles until then. Chrome also keeps the manifest stylesheet.
+  const cleanUpIfGone = (): void => {
+    if (!extensionGone()) return;
+    apply(NO_CHANGE);
+    try {
+      stopListening();
+    } catch {
+      // The listener belongs to the removed extension; nothing left to stop.
+    }
+    document.removeEventListener('visibilitychange', cleanUpIfGone);
+    window.removeEventListener('pageshow', onPageShow);
+    document.removeEventListener('DOMContentLoaded', placeValues);
+  };
+
+  let started = 0;
+  let applied = 0;
+  const update = async (): Promise<void> => {
+    const run = ++started;
+    try {
+      const { data } = await readData();
+      // Reads can finish out of order: never let an older result replace a newer one.
+      if (run < applied) return;
+      applied = run;
+      apply(textStyle(resolveSettings(layersFor(data, host)).settings));
+    } catch {
+      // Storage unavailable or the extension removed: keep the page as it is, or clean up if gone.
+      // Errors will go to the diagnostics log once it exists (6.7).
+      cleanUpIfGone();
+    }
+  };
+
+  // A page restored from the back/forward cache may have missed changes: read the settings again.
+  const onPageShow = (event: PageTransitionEvent): void => {
+    if (extensionGone()) cleanUpIfGone();
+    else if (event.persisted) void update();
+  };
+
+  void update();
+  stopListening = onDataChanged(() => void update());
+  document.addEventListener('visibilitychange', cleanUpIfGone);
+  window.addEventListener('pageshow', onPageShow);
+  document.addEventListener('DOMContentLoaded', placeValues);
+});
