@@ -6,6 +6,13 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # Same 14-day wait as pnpm's minimumReleaseAge (architecture 10.2); security updates are not delayed.
+    cooldown:
+      default-days: 14
+    ignore:
+      # typescript-eslint does not support TypeScript 7 yet; remove once it does.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
     groups:
       dependencies:
         patterns: ["*"]
@@ -14,3 +21,6 @@ updates:
     target-branch: develop
     schedule:
       interval: weekly
+    # The same 14-day wait for GitHub Actions updates (architecture 10.2).
+    cooldown:
+      default-days: 14

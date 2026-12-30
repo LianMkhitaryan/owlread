@@ -4,3 +4,12 @@ packages:
 
 # Only install versions published at least 14 days ago (architecture 10.2).
 minimumReleaseAge: 20160
+
+# Security overrides (architecture 10.2). Each says when it can be removed.
+overrides:
+  # domutils advisories, including the high GHSA-42h4-gpjh-8xhf and GHSA-67qx-9g9r-35qr.
+  # linkedom (used by WXT to read HTML entrypoints) pins htmlparser2 10, which uses domutils 3.
+  # Safe because linkedom only uses htmlparser2's Parser; htmlparser2's own DomUtils helpers return
+  # wrong results with this mix, so re-check before anything else uses them.
+  # Remove when linkedom depends on htmlparser2 11 or later (built on domutils 4).
+  'htmlparser2@10>domutils': 4.1.2
