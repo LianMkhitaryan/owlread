@@ -4,6 +4,8 @@ import { defineConfig } from 'wxt';
 const TEXT_CSS_ID = 'virtual:owlread-text.css';
 
 export default defineConfig({
+  // Svelte for the popup and other extension pages (architecture 3).
+  modules: ['@wxt-dev/module-svelte'],
   // MV3 for every browser, Firefox included (architecture 3).
   manifestVersion: 3,
   manifest: ({ browser }) => ({
@@ -12,6 +14,10 @@ export default defineConfig({
     // Permissions are added step by step, only when a feature needs them (architecture 10).
     // storage: settings, profiles and per-site overrides, on the device only (5).
     permissions: ['storage'],
+    // All sites: the text stage runs on every page, and the popup reads the current tab's address to
+    // show its per-site switch (10). Firefox lets users withhold this; the popup then says it can't
+    // reach the site.
+    host_permissions: ['<all_urls>'],
     // The text stage (entrypoints/text.ts) on every page and frame, before the page draws (7).
     // Paths are where WXT writes the unlisted script and its stylesheet.
     content_scripts: [
