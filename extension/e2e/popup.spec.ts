@@ -131,10 +131,17 @@ test.describe('site access', () => {
   test('says so when the user refuses, and reloads nothing', async ({ setData, openPopup }) => {
     await setData(undefined);
     const popup = await openPopup(null, { allSites: false, grant: false });
-    await popup.getByRole('button', { name: 'Allow on all sites' }).click();
+    await popup.getByRole('button', { name: 'Allow on all sites' }).focus();
+    await popup.keyboard.press('Enter');
     await expect(popup.getByRole('status').filter({ hasText: 'Not allowed' })).toBeVisible();
     await expect(popup.getByText('Owlread can’t reach this page.', { exact: false })).toHaveCount(0);
     expect(await calls(popup)).toEqual([ALL_SITES_CHECK, ALL_SITES_REQUEST]);
+    // Focus stays on the button, and a second try asks again.
+    const allow = popup.getByRole('button', { name: 'Allow on all sites' });
+    await expect(allow).toBeFocused();
+    await allow.press('Enter');
+    await expect.poll(() => calls(popup)).toEqual([ALL_SITES_CHECK, ALL_SITES_REQUEST, ALL_SITES_REQUEST]);
+    await expect(popup.getByRole('status').filter({ hasText: 'Not allowed' })).toBeVisible();
   });
 
   test('offers nothing on a browser page when Owlread has access to every site', async ({ setData, openPopup }) => {

@@ -27,6 +27,8 @@
   let saveFailed = $state(false);
   // The answer to the last access request, if any.
   let access = $state<'granted' | 'refused'>();
+  // A permission request or a reload is under way: further clicks are ignored.
+  let busy = $state(false);
   let siteSwitch = $state<HTMLInputElement>();
 
   const resolved = $derived(loaded && page?.kind === 'site' ? resolveSettings(layersFor(loaded.data, page.host)) : undefined);
@@ -95,14 +97,22 @@
   const stepUp = (): void => setSize(Math.floor(size / SIZE_STEP) * SIZE_STEP + SIZE_STEP);
 
   async function allow(): Promise<void> {
+    if (busy) return;
+    busy = true;
+    // Cleared first, so a repeated answer is still a change that screen readers announce.
+    access = undefined;
     try {
       access = (await allowAllSites()) ? 'granted' : 'refused';
     } catch {
       access = 'refused';
+    } finally {
+      busy = false;
     }
   }
 
   async function reload(tabId: number): Promise<void> {
+    if (busy) return;
+    busy = true;
     await reloadTab(tabId).catch(() => {});
     window.close();
   }
@@ -161,7 +171,7 @@
           <p class="hint" role="status">
             {t(access === 'granted' ? 'accessGranted' : access === 'refused' ? 'accessRefused' : 'noAccess')}
           </p>
-          <button type="button" class="action" onclick={() => (access === 'granted' ? reload(tabId) : allow())}>
+          <button type="button" class="action" aria-disabled={busy} onclick={() => (access === 'granted' ? reload(tabId) : allow())}>
             {t(access === 'granted' ? 'reloadPage' : 'allowAccess')}
           </button>
         {:else}
