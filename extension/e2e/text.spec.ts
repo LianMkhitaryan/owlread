@@ -248,6 +248,22 @@ test.describe("reader's place", () => {
     expect(Math.abs(after - before)).toBeLessThanOrEqual(TOLERANCE);
   });
 
+  test('scrolls <body> when <html> does not scroll', async ({ context, setData }) => {
+    const page = await context.newPage();
+    await setData(storedData(100));
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await page.goto('https://shellbody.test/');
+    await expect.poll(() => zoomOf(page, 'p40')).toBe('1');
+    await page.evaluate(() => {
+      const paragraph = document.getElementById('p40')!;
+      document.body.scrollBy(0, paragraph.getBoundingClientRect().top - window.innerHeight / 3);
+    });
+    const before = await lineTop(page);
+    await setData(storedData(200));
+    await expect.poll(() => zoomOf(page, 'p40')).toBe('2');
+    expect(Math.abs((await lineTop(page)) - before)).toBeLessThanOrEqual(TOLERANCE);
+  });
+
   test('scrolls the page when a code block at its top is on the reading line', async ({ context, setData }) => {
     await setData(storedData(100));
     const page = await context.newPage();

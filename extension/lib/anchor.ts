@@ -34,9 +34,12 @@ function characterRange({ node, offset }: TextPoint): Range | undefined {
   return range;
 }
 
-/** Scrolls vertically by itself, not counting <body> when the page's own scroller is the root. */
+/**
+ * Scrolls vertically by itself. <body> doesn't when its overflow passes to the window, which happens
+ * while <html> has overflow visible; with <html> overflow hidden, <body> is a scroller of its own.
+ */
 function scrollsVertically(element: Element, style: CSSStyleDeclaration): boolean {
-  if (element === document.body && document.scrollingElement !== element) return false;
+  if (element === document.body && getComputedStyle(document.documentElement).overflowY === 'visible') return false;
   return ['auto', 'scroll', 'overlay'].includes(style.overflowY) && element.scrollHeight > element.clientHeight;
 }
 
@@ -44,7 +47,9 @@ function scrollsVertically(element: Element, style: CSSStyleDeclaration): boolea
  * Every box that can scroll this text into place, innermost first: scrolling ancestors, then the
  * page. Empty when the text sits in a fixed or sticky box that doesn't scroll itself (a header, a
  * modal or a chat widget): such text doesn't move with the page, so it can't hold the reader's place.
- * A fixed overlay that scrolls (a post opened over a feed) keeps its own scroller.
+ * A fixed overlay that scrolls (a post opened over a feed) keeps its own scroller. Rare cases where
+ * such text still moves with the page (a fixed box inside a transformed ancestor, a sticky box not
+ * stuck yet) are skipped too; the other probe points are tried instead.
  */
 function scrollersFor(text: Text): Element[] {
   const scrollers: Element[] = [];

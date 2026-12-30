@@ -33,6 +33,8 @@ export const READING_PAGES: Record<string, string> = {
   'overlay.test': `<body style="margin: 0">${paragraphs(20)}<div id="panel" style="position: fixed; inset: 0; overflow: auto; background: #fff"><article style="max-width: 40em; margin: auto">${paragraphs(80)}</article></div></body>`,
   // html and body at full height, with <body> set to scroll: the page's own scroller still moves.
   'body.test': `<html style="height: 100%"><body style="height: 100%; overflow-y: auto; margin: 0 auto; max-width: 40em">${paragraphs(80)}</body>`,
+  // An app shell where <html> doesn't scroll and <body> scrolls itself.
+  'shellbody.test': `<html style="height: 100%; overflow: hidden"><body style="height: 100%; overflow-y: auto; margin: 0 auto; max-width: 40em">${paragraphs(80)}</body>`,
   // A code block that scrolls by itself and is at its top, on the reading line of a scrolled page.
   'code.test': `<body style="max-width: 40em; margin: auto">${paragraphs(40)}<p id="p40">Paragraph 40 opens with this line, then the code.</p><pre id="code" style="max-height: 300px; overflow: auto">${'let value = compute(); // a line of code\n'.repeat(60)}</pre>${paragraphs(40)}</body>`,
 };
