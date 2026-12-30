@@ -61,3 +61,91 @@ test('changes nothing when every setting is at its default', async ({ context, s
   await expectUntouched(page);
   await expectAlive(page, setData);
 });
+
+// Page watcher (7): pages that rewrite <html> or <head> get the current style back.
+test.describe('page watcher', () => {
+  test.beforeEach(async ({ setData }) => {
+    await setData(storedData(150));
+  });
+
+  test('keeps the values element in <head>', async ({ context }) => {
+    const page = await context.newPage();
+    await page.goto('https://site.test/');
+    await expect.poll(() => textZoom(page)).toBe('1.5');
+    expect(await page.evaluate(() => document.querySelector('style[data-owlread-values]')?.parentElement === document.head)).toBe(true);
+  });
+
+  test('puts the root attribute back when the page removes it', async ({ context }) => {
+    const page = await context.newPage();
+    await page.goto('https://site.test/');
+    await expect.poll(() => textZoom(page)).toBe('1.5');
+    await page.evaluate(() => document.documentElement.removeAttribute('data-owlread'));
+    await expect.poll(() => textZoom(page)).toBe('1.5');
+    expect(await owlreadTrace(page)).toEqual({ attribute: 'size', values: 1 });
+  });
+
+  test('puts the values back when the page replaces its head', async ({ context }) => {
+    const page = await context.newPage();
+    await page.goto('https://site.test/');
+    await expect.poll(() => textZoom(page)).toBe('1.5');
+    await page.evaluate(() => document.documentElement.replaceChild(document.createElement('head'), document.head));
+    await expect.poll(() => page.evaluate(() => document.querySelector('style[data-owlread-values]')?.parentElement === document.head)).toBe(true);
+    expect(await textZoom(page)).toBe('1.5');
+  });
+
+  test('styles a page rewritten with document.open()', async ({ context }) => {
+    const page = await context.newPage();
+    await page.goto('https://site.test/');
+    await expect.poll(() => textZoom(page)).toBe('1.5');
+    await page.evaluate(() => {
+      document.open();
+      // The test plays a page that rewrites itself; Owlread's own code never calls document.write.
+      // eslint-disable-next-line no-restricted-syntax
+      document.write('<!doctype html><html><head></head><body><p id="text">Rewritten</p></body></html>');
+      document.close();
+    });
+    await expect.poll(() => textZoom(page)).toBe('1.5');
+  });
+
+  test('keeps watching while the page adds many elements to its head', async ({ context }) => {
+    const page = await context.newPage();
+    await page.goto('https://site.test/');
+    await expect.poll(() => textZoom(page)).toBe('1.5');
+    // 20 separate batches within a second, each its own observer callback: none may count as a repair.
+    await page.evaluate(async () => {
+      for (let i = 0; i < 20; i++) {
+        document.head.append(document.createElement('meta'));
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+    });
+    await page.evaluate(() => document.documentElement.removeAttribute('data-owlread'));
+    await expect.poll(() => textZoom(page)).toBe('1.5');
+  });
+
+  test('stops instead of fighting a page that keeps removing its changes', async ({ context }) => {
+    const page = await context.newPage();
+    await page.goto('https://site.test/');
+    await expect.poll(() => textZoom(page)).toBe('1.5');
+    // The page's own observer removes the attribute every time it comes back, and counts how often.
+    await page.evaluate(() => {
+      const root = document.documentElement;
+      const counter = window as unknown as { restored: number };
+      counter.restored = 0;
+      new MutationObserver(() => {
+        if (root.hasAttribute('data-owlread')) {
+          counter.restored++;
+          root.removeAttribute('data-owlread');
+        }
+      }).observe(root, { attributes: true, attributeFilter: ['data-owlread'] });
+      root.removeAttribute('data-owlread');
+    });
+    const restored = () => page.evaluate(() => (window as unknown as { restored: number }).restored);
+    // A few repairs, then Owlread gives up: the count stops growing and stays small.
+    await page.waitForTimeout(500);
+    const settled = await restored();
+    await page.waitForTimeout(500);
+    expect(await restored()).toBe(settled);
+    expect(settled).toBeGreaterThan(0);
+    expect(settled).toBeLessThanOrEqual(11);
+  });
+});
