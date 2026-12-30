@@ -9,8 +9,10 @@ export default defineConfig({
   // MV3 for every browser, Firefox included (architecture 3).
   manifestVersion: 3,
   manifest: ({ browser }) => ({
-    name: 'Owlread',
-    description: 'Makes every web page comfortable to read, whatever your eyes.',
+    // From public/_locales (architecture 13).
+    name: '__MSG_extensionName__',
+    description: '__MSG_extensionDescription__',
+    default_locale: 'en',
     // Permissions are added step by step, only when a feature needs them (architecture 10).
     // storage: settings, profiles and per-site overrides, on the device only (5).
     permissions: ['storage'],
