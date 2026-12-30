@@ -5,6 +5,7 @@ export { defaultSettings, RANGES } from './settings/defaults';
 export { parsePatch, parseSettings, SETTING_PATHS } from './settings/parse';
 export { LAYER_ORDER, resolveSettings, type LayerName, type Layers, type ResolvedSettings } from './resolve/resolve';
 export { layersFor, overridesFor, type HostOverrides } from './resolve/layers';
+export { FIRST_PROFILE_NAME, updateProfile, updateSite, type EditContext } from './settings/edit';
 export {
   emptyStoredData,
   isId,

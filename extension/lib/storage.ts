@@ -6,11 +6,9 @@ import {
   emptyStoredData,
   isId,
   loadStoredData,
-  newItemMeta,
   parseStoredData,
   SCHEMA_VERSION,
-  touchItem,
-  type ItemMeta,
+  type EditContext,
   type LoadFailureReason,
   type StoredData,
 } from '@owlread/engine';
@@ -76,8 +74,7 @@ export async function getDeviceId(): Promise<string> {
   return id;
 }
 
-/** Sync fields for a new profile or site override, with a random id. */
-export const newItemMetaNow = (deviceId: string): ItemMeta => newItemMeta(crypto.randomUUID(), Date.now(), deviceId);
-
-/** Marks an item as changed on this device now. */
-export const touchItemNow = <T extends ItemMeta>(item: T, deviceId: string): T => touchItem(item, Date.now(), deviceId);
+/** Time, device id and id source for the engine's edit functions (updateProfile, updateSite). */
+export async function editContext(): Promise<EditContext> {
+  return { now: Date.now(), deviceId: await getDeviceId(), newId: () => crypto.randomUUID() };
+}

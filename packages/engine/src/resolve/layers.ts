@@ -1,7 +1,7 @@
 // Picks the stored layers that apply to one page: the active profile, the whole-domain overrides and
 // the exact site override (architecture 5).
+import { mergePatches } from '../settings/apply';
 import { normaliseHost, type SiteOverride, type StoredData } from '../settings/stored';
-import type { SettingsPatch } from '../settings/types';
 import type { Layers } from './resolve';
 
 export interface HostOverrides {
@@ -21,17 +21,6 @@ export function overridesFor(sites: readonly SiteOverride[], host: string): Host
   }
   found.domains.sort((a, b) => a.host.length - b.host.length);
   return found;
-}
-
-/** Merges validated patches, later ones winning field by field. */
-function mergePatches(patches: readonly SettingsPatch[]): SettingsPatch {
-  const merged: Record<string, unknown> = {};
-  for (const patch of patches) {
-    for (const [key, value] of Object.entries(patch)) {
-      merged[key] = typeof value === 'object' ? { ...(merged[key] as object | undefined), ...value } : value;
-    }
-  }
-  return merged as SettingsPatch;
 }
 
 /**
