@@ -18,6 +18,7 @@ const REPAIR_LIMITS: readonly (readonly [number, number])[] = [
   [10, 1_000],
   [30, 10_000],
 ];
+const REPAIR_WINDOW = Math.max(...REPAIR_LIMITS.map(([, within]) => within));
 
 /**
  * The host whose per-site settings apply. about:blank and about:srcdoc frames inherit their creator's
@@ -65,6 +66,9 @@ export default defineUnlistedScript(() => {
   const watch = (): void => {
     const root = document.documentElement;
     const head = document.head;
+    // document.open() removes the page's event listeners, ours included, even while nothing was
+    // watched: add them again for a new root (adding the same listener twice has no effect).
+    if (root !== listenedRoot) listen();
     if (observer && watched.root === root && watched.head === head) return;
     observer ??= new MutationObserver(onMutations);
     observer.disconnect();
@@ -120,16 +124,13 @@ export default defineUnlistedScript(() => {
       cleanUpIfGone();
       return;
     }
-    // document.open() removes the page's event listeners, ours included: add them again (adding the
-    // same listener twice has no effect).
-    if (document.documentElement !== watched.root) listen();
     // Most batches are the page adding its own scripts and styles to <head>: just follow a new root or head.
     if (!needsRepair()) {
       watch();
       return;
     }
     const now = performance.now();
-    repairs = [...repairs.filter((time) => now - time < 10_000), now];
+    repairs = [...repairs.filter((time) => now - time < REPAIR_WINDOW), now];
     if (REPAIR_LIMITS.some(([limit, within]) => repairs.filter((time) => now - time < within).length > limit)) {
       unwatch();
       return;
@@ -178,7 +179,9 @@ export default defineUnlistedScript(() => {
     else if (event.persisted) void update();
   };
 
+  let listenedRoot: Element | null = null;
   function listen(): void {
+    listenedRoot = document.documentElement;
     document.addEventListener('visibilitychange', cleanUpIfGone);
     window.addEventListener('pageshow', onPageShow);
   }

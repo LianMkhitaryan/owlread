@@ -147,6 +147,5 @@ test.describe('page watcher', () => {
     expect(await restored()).toBe(settled);
     expect(settled).toBeGreaterThan(0);
     expect(settled).toBeLessThanOrEqual(11);
-    expect(await page.evaluate(() => 1 + 1)).toBe(2);
   });
 });
