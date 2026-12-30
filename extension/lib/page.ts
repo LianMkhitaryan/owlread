@@ -3,10 +3,18 @@ import { normaliseHost } from '@owlread/engine';
 import { browser } from 'wxt/browser';
 
 /**
- * A website with a host, a local file, or a page Owlread can't change. private: the tab is in a
- * private window, whose per-site changes belong in session storage (5).
+ * A website with a host, a local file, a page Owlread may reach once the user allows it, or a page
+ * Owlread can't change. private: the tab is in a private window, whose per-site changes belong in
+ * session storage (5).
  */
-export type Page = { kind: 'site'; host: string; private: boolean } | { kind: 'file' } | { kind: 'unreachable' };
+export type Page =
+  | { kind: 'site'; host: string; private: boolean }
+  | { kind: 'file' }
+  | { kind: 'no-access'; tabId: number }
+  | { kind: 'unreachable' };
+
+/** Every site, as declared in the manifest's host_permissions (10). */
+const ALL_SITES = ['<all_urls>'];
 
 function isEdge(): boolean {
   const data = (navigator as Navigator & { userAgentData?: { brands: { brand: string }[] } }).userAgentData;
@@ -44,12 +52,26 @@ const isRestricted = (url: URL): boolean =>
     return url.hostname === host && (path === undefined || url.pathname.startsWith(`/${path}`));
   });
 
-/** The active tab's page. Its address is only visible with site access, so a missing address means Owlread can't reach it. */
+/**
+ * The active tab's page. Its address is only visible with site access, so a missing address means a
+ * browser page, or a site the user hasn't allowed Owlread on (10). Both look the same from here, so
+ * without access to every site the popup offers to allow it.
+ */
 export async function currentPage(): Promise<Page> {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   const url = tab?.url ? URL.parse(tab.url) : null;
-  if (!tab || !url) return { kind: 'unreachable' };
+  if (!tab) return { kind: 'unreachable' };
+  if (!url) {
+    const allowed = await browser.permissions.contains({ origins: ALL_SITES });
+    return !allowed && tab.id !== undefined ? { kind: 'no-access', tabId: tab.id } : { kind: 'unreachable' };
+  }
   if (url.protocol === 'file:') return { kind: 'file' };
   const host = ['http:', 'https:'].includes(url.protocol) && !isRestricted(url) ? normaliseHost(url.hostname) : undefined;
   return host ? { kind: 'site', host, private: tab.incognito } : { kind: 'unreachable' };
 }
+
+/** Asks the browser for access to every site, from a click in the popup. Returns whether it was granted. */
+export const allowAllSites = (): Promise<boolean> => browser.permissions.request({ origins: ALL_SITES });
+
+/** Reloads the tab so the text stage runs there; only when the user asks, so nothing typed is lost. */
+export const reloadTab = (tabId: number): Promise<void> => browser.tabs.reload(tabId);
