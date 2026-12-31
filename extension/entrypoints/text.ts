@@ -8,6 +8,7 @@ import 'virtual:owlread-text.css';
 import { layersFor, resolveSettings, ROOT_ATTRIBUTE, textStyle, type TextStyle } from '@owlread/engine';
 import { browser } from 'wxt/browser';
 import { findReadingPlace } from '../lib/anchor';
+import { createShadowStyles } from '../lib/shadow';
 import { onDataChanged, readData } from '../lib/storage';
 
 const NO_CHANGE: TextStyle = { features: [], variables: {} };
@@ -51,7 +52,8 @@ export default defineUnlistedScript(() => {
   // Values live in our own <style> element, never in the page's style attribute, so the page's own
   // inline styles are never rewritten. It exists only while Owlread changes something.
   let valuesElement: HTMLStyleElement | undefined;
-  for (const stale of document.querySelectorAll(`style[${VALUES_ATTRIBUTE}]`)) stale.remove();
+  const staleValues = document.querySelectorAll(`style[${VALUES_ATTRIBUTE}]`);
+  for (const stale of staleValues) stale.remove();
 
   // In <head> once it exists, so the page's own element order is kept; before that, in <html>.
   const placeValues = (): void => {
@@ -91,7 +93,13 @@ export default defineUnlistedScript(() => {
     watched = { root, head };
   };
 
+  const shadows = createShadowStyles();
+  // An older copy of this script ran here (it left its values element): remove its shadow sheets too.
+  if (staleValues.length > 0) safely(shadows.removeStale);
+
   const apply = (style: TextStyle): void => {
+    // Only on real changes: the watcher re-applies the same style after page repairs.
+    const changed = !sameStyle(style, current) || style === NO_CHANGE;
     current = style;
     const root = document.documentElement;
     // XML and SVG documents have nothing to style, so they get no watcher. Between document.open()
@@ -99,6 +107,7 @@ export default defineUnlistedScript(() => {
     if (!(root instanceof HTMLElement)) {
       if (root === null && style.features.length > 0) watch();
       else unwatch();
+      if (changed) safely(() => shadows.update(style.features));
       return;
     }
     // Only real changes, so the watcher never sees its own writes as page changes.
@@ -122,6 +131,8 @@ export default defineUnlistedScript(() => {
     }
     if (style.features.length > 0) watch();
     else unwatch();
+    // After the page's own styles, so a shadow-root problem never stops them (6).
+    if (changed) safely(() => shadows.update(style.features));
   };
 
   // True when the page dropped the attribute or the values element, or moved them.

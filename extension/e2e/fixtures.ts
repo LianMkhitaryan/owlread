@@ -39,6 +39,37 @@ export const READING_PAGES: Record<string, string> = {
   'code.test': `<body style="max-width: 40em; margin: auto">${paragraphs(40)}<p id="p40">Paragraph 40 opens with this line, then the code.</p><pre id="code" style="max-height: 300px; overflow: auto">${'let value = compute(); // a line of code\n'.repeat(60)}</pre>${paragraphs(40)}</body>`,
 };
 
+/** Web components with open shadow roots (7). */
+export const SHADOW_PAGE = `<!doctype html><html lang="en"><head><title>Components</title>
+<script>
+customElements.define('x-article', class extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' }).innerHTML = '<p class="inner">Text inside a shadow root.</p><slot></slot>';
+  }
+});
+customElements.define('x-card', class extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' }).innerHTML = '<p class="frame"><slot></slot></p>';
+  }
+});
+customElements.define('x-outer', class extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' }).innerHTML = '<x-article id="nested"></x-article>';
+  }
+});
+</script></head><body>
+<p id="text">Light text.</p>
+<x-article id="host"></x-article>
+<x-outer id="outer"></x-outer>
+<p id="wrapper">Before <x-article id="inside"></x-article></p>
+<x-card id="card"><p id="slotted">Page text slotted into a component's paragraph.</p></x-card>
+<div id="mover"><x-article id="moved"></x-article></div>
+<div id="declarative"><template shadowrootmode="open"><p class="inner">Declarative shadow text.</p></template></div>
+</body></html>`;
+
 interface Fixtures {
   context: BrowserContext;
   worker: Worker;
@@ -63,6 +94,12 @@ export const test = base.extend<Fixtures>({
     for (const host of ['site.test', 'news.site.test', 'other.test']) {
       await context.route(`https://${host}/**`, (route) => route.fulfill({ contentType: 'text/html', body: ARTICLE }));
     }
+    await context.route('https://shadow.test/**', (route) => route.fulfill({ contentType: 'text/html', body: SHADOW_PAGE }));
+    // A page whose image never loads, so its load event never fires.
+    await context.route('https://hanging.test/', (route) =>
+      route.fulfill({ contentType: 'text/html', body: SHADOW_PAGE.replace('</body>', '<img src="/never.png"></body>') }),
+    );
+    await context.route('https://hanging.test/never.png', () => {});
     for (const [host, body] of Object.entries(READING_PAGES)) {
       const html = body.startsWith('<html')
         ? `<!doctype html>${body.replace('<html', '<html lang="en"').replace('<body', `<head><title>${host}</title></head><body`)}</html>`
