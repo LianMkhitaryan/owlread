@@ -27,7 +27,8 @@ after(async () => {
   await firefox?.close();
 });
 
-describe(`text stage in Firefox`, () => {
+// A per-test limit, so a stuck test fails instead of running until the CI job's timeout.
+describe('text stage in Firefox', { timeout: 60_000 }, () => {
   test('applies the profile text size and follows changes live', async () => {
     await firefox.setData(storedData(150));
     const tab = await firefox.newTab();
@@ -42,8 +43,11 @@ describe(`text stage in Firefox`, () => {
     await firefox.setData(storedData(150, [{ host: '127.0.0.1', enabled: false }]));
     const tab = await firefox.newTab();
     await tab.goto('/article');
+    // The content script sends no signal when it decides to do nothing, so the 300 ms wait is a
+    // heuristic; turning Owlread on at the end shows it was running on this page.
     await new Promise((resolve) => setTimeout(resolve, 300));
     assert.deepEqual(await tab.evaluate(trace), { attribute: null, values: 0 });
+    assert.equal(await tab.evaluate(zoom('#text')), '1');
     assert.equal(await tab.evaluate(`document.getElementById('blank').contentDocument.documentElement.getAttribute('data-owlread')`), null);
     await firefox.setData(storedData(200));
     await waitFor(() => tab.evaluate(zoom('#text')), '2');

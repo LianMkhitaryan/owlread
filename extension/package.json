@@ -11,7 +11,7 @@
     "typecheck": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && tsc -p e2e",
     "postinstall": "wxt prepare",
     "e2e": "playwright test",
-    "e2e:firefox": "node --test 'e2e/firefox/*.test.mjs'"
+    "e2e:firefox": "node --test \"e2e/firefox/*.test.mjs\""
   },
   "dependencies": {
     "@owlread/engine": "workspace:*"

@@ -83,12 +83,16 @@ export default defineConfig(
     },
   },
   {
-    // Firefox end-to-end tests run in Node and drive the local Firefox over WebDriver BiDi, which
-    // needs WebSocket; every other network global stays banned (architecture 11).
+    // Firefox end-to-end tests run in Node.
     files: ['extension/e2e/firefox/**'],
     languageOptions: {
       globals: { process: 'readonly', console: 'readonly', setTimeout: 'readonly', clearTimeout: 'readonly', URL: 'readonly', WebSocket: 'readonly' },
     },
+  },
+  {
+    // Only the harness drives the local Firefox over WebDriver BiDi, which needs WebSocket; every
+    // other network global stays banned there too (architecture 11).
+    files: ['extension/e2e/firefox/firefox.mjs'],
     rules: {
       'no-restricted-globals': ['error', ...networkGlobals.filter((global) => global.name !== 'WebSocket')],
     },

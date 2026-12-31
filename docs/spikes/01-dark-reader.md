@@ -66,7 +66,7 @@ Firefox has no matching measurement hook; its local timings were slower than Chr
 Headless browsers. Memory, coverage and Firefox checks used local pages only, with same-origin iframes. Firefox memory and real-site speed not measured. Whether real pages were themed before first paint was not measured (local pages were). 6.3 did not define "the reference page"; the small test article alone is not representative, so the real-page table is the basis for the decision.
 
 ## Proposed architecture updates (need the maintainer's OK)
-1. 11: Firefox end-to-end tool is Selenium.
+1. 11: Firefox end-to-end tool is Selenium. (Superseded Dec 31, 2026: WebDriver BiDi with Node's built-in WebSocket, no packages; see architecture 14.)
 2. 10: no tabs permission (confirmed).
 3. 6.1: on Firefox, skip setZoomSettings; per-origin is the default.
 4. 6.3: pin Dark Reader 4.9.135 and list gaps 1 and 2 as work for step 9. (The speed budget is already approved and recorded in 6.3.)
