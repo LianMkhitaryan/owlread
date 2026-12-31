@@ -289,3 +289,142 @@ test.describe("reader's place", () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 });
+
+// Shadow roots (7): text inside open roots gets the same styles, from the content script only.
+test.describe('shadow roots', () => {
+  /** Effective zoom (with every ancestor's zoom) of the first .inner paragraph in a host's root. */
+  const innerZoom = (page: Page, hostId: string, outer?: string) =>
+    page.evaluate(
+      ([id, nestedIn]) => {
+        const scope = nestedIn ? document.getElementById(nestedIn)!.shadowRoot! : document;
+        // null until the component has its root, so polls keep waiting.
+        const root = scope.querySelector(`#${id}`)?.shadowRoot;
+        const paragraph = root?.querySelector('.inner') as (HTMLElement & { currentCSSZoom: number }) | null | undefined;
+        return paragraph?.currentCSSZoom ?? null;
+      },
+      [hostId, outer] as const,
+    );
+  const sheetCount = (page: Page, hostId: string, outer?: string) =>
+    page.evaluate(
+      ([id, nestedIn]) => {
+        const scope = nestedIn ? document.getElementById(nestedIn)!.shadowRoot! : document;
+        return scope.querySelector(`#${id}`)!.shadowRoot!.adoptedStyleSheets.length;
+      },
+      [hostId, outer] as const,
+    );
+  const effectiveZoom = (page: Page, selector: string) =>
+    page.locator(selector).evaluate((element) => (element as HTMLElement & { currentCSSZoom: number }).currentCSSZoom);
+
+  test.beforeEach(async ({ setData }) => {
+    await setData(storedData(150));
+  });
+
+  test('styles text in open roots already on the page, nested and declarative ones too', async ({ context }) => {
+    const page = await context.newPage();
+    await page.goto('https://shadow.test/');
+    await expect.poll(() => innerZoom(page, 'host')).toBe(1.5);
+    await expect.poll(() => innerZoom(page, 'nested', 'outer')).toBe(1.5);
+    await expect.poll(() => innerZoom(page, 'declarative')).toBe(1.5);
+  });
+
+  test('styles roots on elements the page adds later', async ({ context }) => {
+    const page = await context.newPage();
+    await page.goto('https://shadow.test/');
+    await expect.poll(() => innerZoom(page, 'host')).toBe(1.5);
+    await page.evaluate(() => {
+      const added = document.createElement('x-article');
+      added.id = 'added';
+      document.body.append(added);
+    });
+    await expect.poll(() => innerZoom(page, 'added')).toBe(1.5);
+  });
+
+  test('never zooms twice: inside a page paragraph, or page text slotted into a component paragraph', async ({ context }) => {
+    const page = await context.newPage();
+    await page.goto('https://shadow.test/');
+    // Both roots have the sheet first, so the checks below can't pass before the walk reaches them.
+    await expect.poll(() => sheetCount(page, 'inside')).toBe(1);
+    await expect.poll(() => sheetCount(page, 'card')).toBe(1);
+    expect(await innerZoom(page, 'inside')).toBe(1.5);
+    expect(await effectiveZoom(page, '#slotted')).toBe(1.5);
+  });
+
+  test('styles a component whose definition loads after it is on the page', async ({ context }) => {
+    const page = await context.newPage();
+    await page.goto('https://shadow.test/');
+    await expect.poll(() => innerZoom(page, 'host')).toBe(1.5);
+    await page.evaluate(() => {
+      const lazy = document.createElement('x-lazy');
+      lazy.id = 'lazy';
+      document.body.append(lazy);
+      setTimeout(() => {
+        customElements.define(
+          'x-lazy',
+          class extends HTMLElement {
+            constructor() {
+              super();
+              const paragraph = document.createElement('p');
+              paragraph.className = 'inner';
+              paragraph.textContent = 'Defined late.';
+              this.attachShadow({ mode: 'open' }).append(paragraph);
+            }
+          },
+        );
+      }, 500);
+    });
+    await expect.poll(() => innerZoom(page, 'lazy'), { timeout: 8_000 }).toBe(1.5);
+  });
+
+  test('styles components on a page that never finishes loading', async ({ context }) => {
+    const page = await context.newPage();
+    await page.goto('https://hanging.test/', { waitUntil: 'domcontentloaded' });
+    expect(await page.evaluate(() => document.readyState)).not.toBe('complete');
+    await expect.poll(() => innerZoom(page, 'host'), { timeout: 8_000 }).toBe(1.5);
+  });
+
+  test('follows a component moved into or out of a paragraph', async ({ context }) => {
+    const page = await context.newPage();
+    await page.goto('https://shadow.test/');
+    await expect.poll(() => innerZoom(page, 'moved')).toBe(1.5);
+    await page.evaluate(() => document.getElementById('wrapper')!.append(document.getElementById('moved')!));
+    await expect.poll(() => innerZoom(page, 'moved')).toBe(1.5);
+    await page.evaluate(() => document.getElementById('mover')!.append(document.getElementById('moved')!));
+    await expect.poll(() => innerZoom(page, 'moved')).toBe(1.5);
+  });
+
+  test('puts its sheet back when the page replaces a root\'s sheets', async ({ context }) => {
+    const page = await context.newPage();
+    await page.goto('https://shadow.test/');
+    await expect.poll(() => innerZoom(page, 'host')).toBe(1.5);
+    // The page's own sheet replaces ours, then the component is re-added, as a re-render would do.
+    await page.evaluate(() => {
+      const host = document.getElementById('host')!;
+      host.shadowRoot!.adoptedStyleSheets = [new CSSStyleSheet()];
+      document.body.append(host);
+    });
+    await expect.poll(() => innerZoom(page, 'host')).toBe(1.5);
+  });
+
+  test('follows changes and removes its sheets from every root when Owlread is turned off', async ({ context, setData }) => {
+    const page = await context.newPage();
+    await page.goto('https://shadow.test/');
+    await expect.poll(() => innerZoom(page, 'host')).toBe(1.5);
+    await setData(storedData(200));
+    await expect.poll(() => innerZoom(page, 'host')).toBe(2);
+    await setData(storedData(150, [{ host: 'shadow.test', enabled: false }]));
+    await expect.poll(() => innerZoom(page, 'host')).toBe(1);
+    for (const [id, outer] of [['host'], ['outer'], ['nested', 'outer'], ['inside'], ['card'], ['declarative']] as const) {
+      expect(await sheetCount(page, id, outer)).toBe(0);
+    }
+  });
+
+  test('adds nothing to shadow roots on a site that is switched off', async ({ context, setData }) => {
+    await setData(storedData(150, [{ host: 'shadow.test', enabled: false }]));
+    const page = await context.newPage();
+    await page.goto('https://shadow.test/');
+    await page.waitForTimeout(300);
+    expect(await sheetCount(page, 'host')).toBe(0);
+    await setData(storedData(150));
+    await expect.poll(() => innerZoom(page, 'host')).toBe(1.5);
+  });
+});
