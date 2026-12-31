@@ -93,9 +93,9 @@ Each stage records errors in a small local log: last 50 entries, error code, sta
 "Copy diagnostic info" in the popup puts a plain-text report on the clipboard: Owlread, browser and site-fixes versions, active settings, recent error codes. The hostname is added only if the user ticks it. Nothing is sent; the user pastes it into a GitHub issue (bug report template) if they choose.
 
 ## 7. Content script
-document_start, all_frames, about:blank; live updates via storage.onChanged; one batched MutationObserver; styles tagged for full removal.
+document_start, all_frames, about:blank; live updates via storage.onChanged; batched MutationObservers (the page watcher, and the shadow-root finder after load) only while Owlread changes the page; styles tagged for full removal.
 No flash: the background registers a static pre-style for the active theme (one small CSS file per built-in theme, via scripting.registerContentScripts) so the first paint already has the base colours; the content script reads settings from storage at document_start and replaces it with the full styles. Measured in the spike and in tests (11).
-Shadow roots: a tiny main-world script at document_start wraps attachShadow without changing what it returns or how it behaves, and also finds declarative shadow roots (<template shadowrootmode>) and existing ones. It only fires a DOM event on the host element, with no data; the content script then reads host.shadowRoot itself, applies styles with adoptedStyleSheets and observes inside. Closed roots are skipped.
+Shadow roots: no script in the page's own world, so pages where Owlread is off carry no trace of it. While Owlread changes a page, the content script finds open shadow roots on elements already there once the page has loaded, twice in the 10 seconds after, and on elements the page adds after loading, in short slices while the browser is idle so it never blocks the page; it applies the text styles with adoptedStyleSheets (values inherit from the page's root) and watches inside them. Closed roots are skipped; a root attached later without any DOM change is missed unless the page adds it again.
 
 ## 8. Background worker
 MV3, stateless: shortcut toggle per site, zoom, badge, first-run welcome (checks site access and asks for it if missing; offers presets in the beta, calibration from 1.0), optional context menu.
@@ -107,7 +107,7 @@ Low-vision-first Svelte UI. Target: WCAG 2.2 AA for all our pages, AAA for text 
 All-sites host access, storage, scripting (pre-style, 7), commands, optional contextMenus. The tabs permission is added only if the spike shows it is needed, because it triggers a browsing-history warning. Site access may be partial (users can remove it or limit it to chosen sites, in all browsers); Owlread detects missing access and asks for it, never failing silently. No analytics, remote code or own network calls; CI blocks fetch outside the colour-engine path; plain privacy page that explains the stylesheet exception (rule 2).
 
 ### 10.1 Code
-No eval, new Function or remote code; keep the default strict CSP for extension pages. Page content is untrusted: never insert it as HTML; build DOM nodes safely. Messages are untrusted: check the sender and validate every message's shape. The main-world script (7) can be spoofed by the page, so it only reports that a shadow root exists and never controls settings. Imported settings files are untrusted: validate and clamp. Never log page content or URLs.
+No eval, new Function or remote code; keep the default strict CSP for extension pages. Page content is untrusted: never insert it as HTML; build DOM nodes safely. Messages are untrusted: check the sender and validate every message's shape. Imported settings files are untrusted: validate and clamp. Never log page content or URLs.
 
 ### 10.2 Dependencies
 Few dependencies; review each new one in its PR. Commit the lockfile; pin Dark Reader to a reviewed version. Dependabot for security updates; dependency audit in CI.
@@ -125,7 +125,7 @@ Site tests, growing in two steps:
 - Top-20 sites (before beta): saved copies, run on every PR that touches page changes. Copies are never committed to this public repo; they are stored as release assets in a separate private repo (CI cache alone is deleted after 7 days unused).
 - Top-100 sites (before 1.0): live, once a week on a schedule.
 Checks, each compared with the same page with Owlread off: new horizontal scrollbar, overlapping text, icon fonts replaced, page script errors. A site counts as broken if any check fails. Goal: under 2% of sites broken.
-Performance, on a reference article page and an iframe-heavy page: text stage under 5 ms of Owlread's own script time per page load, with the browser's extra style and layout work reported next to it (no limit yet); theme stage within the real-page budget (6.3); under 15 MB extra memory per tab; no visible flash (first-paint screenshot). CI benchmarks use the median of 5 runs and fail the PR on a 20% slowdown.
+Performance, on a reference article page and an iframe-heavy page: text stage under 5 ms of Owlread's own blocking script time per page load, with work done in idle time (shadow-root scans, 7) and the browser's extra style and layout work reported next to it (no limit yet); theme stage within the real-page budget (6.3); under 15 MB extra memory per tab; no visible flash (first-paint screenshot). CI benchmarks use the median of 5 runs and fail the PR on a 20% slowdown.
 
 ## 12. Room to grow
 Reader mode, read-aloud, focus mode, PDF, optional colour vision and dyslexia modules, and engine reuse in desktop or mobile apps.
@@ -162,6 +162,8 @@ Approved (Dec 13, 2026), from the Dark Reader spike: keep Dark Reader with a rea
 Approved (Dec 13, 2026): default font is the site's own; Atkinson Hyperlegible when a font is chosen (6.2).
 Approved (Dec 14, 2026): whole-domain and per-site overrides stack as separate layers (5).
 Approved (Dec 14, 2026), from the text-size spike: text size by CSS zoom on the outermost text containers, unscaled site interface accepted (6.2); the 5 ms text-stage limit covers Owlread's own script time (11).
+Approved (Dec 31, 2026): shadow roots handled from the content script only, with no main-world script, so pages where Owlread is off carry no trace (7).
+Approved (Dec 31, 2026): shadow-root scans run in short idle-time slices; the 5 ms text-stage budget counts blocking script time, with idle work reported next to it (7, 11).
 Open: browser-only v1 (no desktop or mobile app in v1); Firefox add-on id (16).
 
 ## 15. Order of work (small PRs)

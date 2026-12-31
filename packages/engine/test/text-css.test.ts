@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultSettings, resolveSettings, TEXT_CSS, TEXT_FEATURES, TEXT_VARIABLES, textStyle, type SettingsPatch } from '../src';
+import { defaultSettings, resolveSettings, shadowTextCss, TEXT_CSS, TEXT_FEATURES, TEXT_VARIABLES, textStyle, type SettingsPatch } from '../src';
 
 const styleFor = (patch: SettingsPatch) => textStyle(resolveSettings({ site: patch }).settings);
 
@@ -84,5 +84,29 @@ describe('TEXT_CSS', () => {
 
   it('sets spacing on everything inside containers, so em values follow each element\'s size', () => {
     expect(TEXT_CSS).toMatch(/\[data-owlread~="letter-spacing"\] :is\([^)]*\) :not\(/);
+  });
+});
+
+describe('shadowTextCss', () => {
+  it('has only the given features, with no root attribute to match (7)', () => {
+    const css = shadowTextCss(['size', 'line-height']);
+    expect(css).toContain('zoom: var(--owlread-zoom)');
+    expect(css).toContain('line-height: var(--owlread-line-height)');
+    expect(css).not.toContain('letter-spacing');
+    expect(css).not.toContain('data-owlread');
+  });
+
+  it('keeps slotted page text from being zoomed twice, only when size is on', () => {
+    expect(shadowTextCss(['size'])).toMatch(/slot::slotted\(:is\([^)]*\)\) \{ zoom: 1 !important; \}/);
+    expect(shadowTextCss(['font'])).not.toContain('slotted');
+  });
+
+  it('is empty without features', () => {
+    expect(shadowTextCss([])).toBe('');
+  });
+
+  it('has the same rules as the page stylesheet, without the root token', () => {
+    const page = TEXT_CSS.split('\n').map((rule) => rule.replace(/:root\[data-owlread~="[a-z-]+"\] /g, ''));
+    expect(shadowTextCss(TEXT_FEATURES).split('\n').slice(0, page.length)).toEqual(page);
   });
 });
