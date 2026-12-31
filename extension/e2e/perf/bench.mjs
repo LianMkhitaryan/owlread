@@ -156,9 +156,14 @@ async function main() {
     }
     console.log(line);
   }
+  // The budget is in ms, so it depends on the machine: CI runners were measured about 1.7 times slower
+  // than a developer laptop. There it is a warning; the slowdown check, on one runner, is what fails.
   for (const url of Object.keys(PAGES)) {
     const perDocument = results.head[url].blocking / DOCUMENTS[url];
-    if (perDocument > BUDGET) failures.push(`${url}: blocking time ${ms(perDocument)} per document is over the ${BUDGET} ms budget`);
+    if (perDocument <= BUDGET) continue;
+    const message = `${url}: blocking time ${ms(perDocument)} per document is over the ${BUDGET} ms budget`;
+    if (process.env.CI) console.log(`::warning::${message} (on a CI runner)`);
+    else failures.push(message);
   }
 
   if (failures.length > 0) {
