@@ -36,4 +36,8 @@ jobs:
       # End-to-end tests with the built extension in Chromium (architecture 11).
       - run: pnpm --filter @owlread/extension exec playwright install --with-deps chromium
       - run: pnpm e2e
+      # Firefox end-to-end tests over WebDriver BiDi, with the Firefox that GitHub's runner image
+      # ships (architecture 11); no extra packages or downloads.
+      - run: firefox --version
+      - run: pnpm e2e:firefox
       - run: pnpm audit --audit-level high

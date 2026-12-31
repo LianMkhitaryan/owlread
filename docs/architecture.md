@@ -120,7 +120,7 @@ Store publishing by hand only, from a tagged commit. Two-factor login on all sto
 
 ## 11. Quality
 Vitest for the engine (coverage at least 90%); GitHub Actions on every PR.
-End-to-end: Playwright for Chromium (Chrome, Edge). Playwright can't load extensions in Firefox, so Firefox uses WebDriver BiDi (webExtension.install) through Selenium or web-ext; the tool is picked in the spike.
+End-to-end: Playwright for Chromium (Chrome, Edge). Playwright can't load extensions in Firefox, so Firefox is driven over WebDriver BiDi (webExtension.install) with Node's built-in WebSocket and test runner, no extra packages; the core text-stage checks run there too, on the latest stable Firefox of the CI runner image (the minimum supported version is not covered yet).
 Site tests, growing in two steps:
 - Top-20 sites (before beta): saved copies, run on every PR that touches page changes. Copies are never committed to this public repo; they are stored as release assets in a separate private repo (CI cache alone is deleted after 7 days unused).
 - Top-100 sites (before 1.0): live, once a week on a schedule.
@@ -164,6 +164,7 @@ Approved (Dec 14, 2026): whole-domain and per-site overrides stack as separate l
 Approved (Dec 14, 2026), from the text-size spike: text size by CSS zoom on the outermost text containers, unscaled site interface accepted (6.2); the 5 ms text-stage limit covers Owlread's own script time (11).
 Approved (Dec 31, 2026): shadow roots handled from the content script only, with no main-world script, so pages where Owlread is off carry no trace (7).
 Approved (Dec 31, 2026): shadow-root scans run in short idle-time slices; the 5 ms text-stage budget counts blocking script time, with idle work reported next to it (7, 11).
+Approved (Dec 31, 2026): Firefox end-to-end tests drive Firefox over WebDriver BiDi with Node's built-in WebSocket, no Selenium or other packages; checked on the CI runner in the PR that added them; replaces the Selenium proposal of the Dark Reader spike (11).
 Open: browser-only v1 (no desktop or mobile app in v1); Firefox add-on id (16).
 
 ## 15. Order of work (small PRs)
