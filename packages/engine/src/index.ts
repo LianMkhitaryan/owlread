@@ -25,6 +25,8 @@ export {
 export { loadStoredData, MIGRATIONS, SCHEMA_VERSION, type LoadFailureReason, type LoadOptions, type LoadResult, type Migration } from './settings/migrate';
 export {
   ROOT_ATTRIBUTE,
+  shadowTextCss,
+  TEXT_CONTAINERS,
   TEXT_CSS,
   TEXT_FEATURES,
   TEXT_VARIABLES,

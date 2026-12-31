@@ -29,6 +29,8 @@ export interface TextStyle {
 // Block-level elements that hold running text.
 const CONTAINER_TAGS = ['p', 'li', 'dd', 'dt', 'td', 'th', 'blockquote', 'figcaption', 'caption'];
 const CONTAINERS = [...CONTAINER_TAGS, 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'label', 'pre', 'summary', 'legend'].join(',');
+/** Selector for the text containers the stylesheet changes, such as p and li. */
+export const TEXT_CONTAINERS = CONTAINERS;
 // Paragraph-like text, where a line-width limit helps.
 const PROSE = 'p,li,dd,dt,blockquote,figcaption';
 // Icon fonts and code keep their own font and spacing (6.2). Letter spacing also turns off the
@@ -47,28 +49,52 @@ const KEEP = [
   '[class*="code"]',
 ].join(',');
 
-const root = (feature: TextFeature): string => `:root[${ROOT_ATTRIBUTE}~="${feature}"]`;
-const on = (feature: TextFeature, selector: string): string => `${root(feature)} :is(${selector})`;
-// Containers and everything inside them, so em values resolve at each element's own size.
-const inside = (feature: TextFeature): string =>
-  `${root(feature)} :is(${CONTAINERS}):not(${KEEP}), ${root(feature)} :is(${CONTAINERS}) :not(${KEEP})`;
-const kept = (feature: TextFeature): string => `${root(feature)} :is(${CONTAINERS}) :is(${KEEP}), ${on(feature, CONTAINERS)}:is(${KEEP})`;
+/** Where a feature's rules apply: on the page behind its root token, or everywhere in a shadow root. */
+type Scope = (feature: TextFeature) => string;
+const pageScope: Scope = (feature) => `:root[${ROOT_ATTRIBUTE}~="${feature}"] `;
+const shadowScope: Scope = () => '';
 
-// Pure, so bundles that only use textStyle (the content script) leave the string out.
-export const TEXT_CSS = /* @__PURE__ */ [
-  // Outermost containers only, so nested ones don't compound.
-  `${on('size', CONTAINERS)}:not(:is(${CONTAINERS}) *) { zoom: var(--owlread-zoom) !important; }`,
-  // Set on containers and inherited; elements that set their own font-family (icons, code) keep it.
-  `${on('font', CONTAINERS)}:not(${KEEP}) { font-family: var(--owlread-font) !important; }`,
-  `${inside('letter-spacing')} { letter-spacing: var(--owlread-letter-spacing) !important; }`,
-  `${kept('letter-spacing')} { letter-spacing: normal !important; }`,
-  `${inside('word-spacing')} { word-spacing: var(--owlread-word-spacing) !important; }`,
-  `${kept('word-spacing')} { word-spacing: normal !important; }`,
-  `${on('line-height', CONTAINERS)} { line-height: var(--owlread-line-height) !important; }`,
-  `${on('width', PROSE)} { max-width: var(--owlread-max-width) !important; }`,
-  // Turns justified text into start-aligned text; centred and right-aligned text stay as they are.
-  `${on('no-justify', CONTAINERS)} { text-justify: none !important; }`,
-].join('\n');
+/** Each feature's rules, for one scope. */
+function textRules(scope: Scope): [TextFeature, string][] {
+  const on = (feature: TextFeature, selector: string): string => `${scope(feature)}:is(${selector})`;
+  // Containers and everything inside them, so em values resolve at each element's own size.
+  const inside = (feature: TextFeature): string => `${on(feature, CONTAINERS)}:not(${KEEP}), ${on(feature, CONTAINERS)} :not(${KEEP})`;
+  const kept = (feature: TextFeature): string => `${on(feature, CONTAINERS)} :is(${KEEP}), ${on(feature, CONTAINERS)}:is(${KEEP})`;
+  return [
+    // Outermost containers only, so nested ones don't compound.
+    ['size', `${on('size', CONTAINERS)}:not(:is(${CONTAINERS}) *) { zoom: var(--owlread-zoom) !important; }`],
+    // Set on containers and inherited; elements that set their own font-family (icons, code) keep it.
+    ['font', `${on('font', CONTAINERS)}:not(${KEEP}) { font-family: var(--owlread-font) !important; }`],
+    ['letter-spacing', `${inside('letter-spacing')} { letter-spacing: var(--owlread-letter-spacing) !important; }`],
+    ['letter-spacing', `${kept('letter-spacing')} { letter-spacing: normal !important; }`],
+    ['word-spacing', `${inside('word-spacing')} { word-spacing: var(--owlread-word-spacing) !important; }`],
+    ['word-spacing', `${kept('word-spacing')} { word-spacing: normal !important; }`],
+    ['line-height', `${on('line-height', CONTAINERS)} { line-height: var(--owlread-line-height) !important; }`],
+    ['width', `${on('width', PROSE)} { max-width: var(--owlread-max-width) !important; }`],
+    // Turns justified text into start-aligned text; centred and right-aligned text stays as it is.
+    ['no-justify', `${on('no-justify', CONTAINERS)} { text-justify: none !important; }`],
+  ];
+}
+
+// Pure, so bundles that only use textStyle or shadowTextCss (the content script) leave the string out.
+export const TEXT_CSS = /* @__PURE__ */ textRules(pageScope)
+  .map(([, rule]) => rule)
+  .join('\n');
+
+/**
+ * The text rules for inside a shadow root (7), with only the given features, since the page's root
+ * attribute can't be matched there. The values come from the page's root: CSS variables inherit into
+ * shadow trees.
+ */
+export function shadowTextCss(features: readonly TextFeature[]): string {
+  const rules = textRules(shadowScope)
+    .filter(([feature]) => features.includes(feature))
+    .map(([, rule]) => rule);
+  // Page content slotted into a container here is already zoomed by the page's rule: no second zoom.
+  // An important rule from inside the shadow tree wins over the page's important rule.
+  if (features.includes('size')) rules.push(`:is(${CONTAINERS}) slot::slotted(:is(${CONTAINERS})) { zoom: 1 !important; }`);
+  return rules.join('\n');
+}
 
 const FONT_STACKS: Record<Exclude<Font, 'site'>, string> = {
   atkinson: '"Atkinson Hyperlegible", Verdana, sans-serif',
