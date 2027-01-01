@@ -106,6 +106,13 @@ export default defineConfig(
     },
   },
   {
+    // Reads only the extension's own font files, in the background (6.2): fetch allowed, nothing else.
+    files: ['extension/lib/fonts.ts'],
+    rules: {
+      'no-restricted-globals': ['error', ...networkGlobals.filter((global) => global.name !== 'fetch')],
+    },
+  },
+  {
     files: ['extension/lib/colour/**'],
     rules: {
       'no-restricted-globals': 'off',

@@ -86,6 +86,18 @@ describe('text stage in Firefox', { timeout: 60_000 }, () => {
     await tab.close();
   });
 
+  test('adds the bundled Atkinson Hyperlegible without showing the page an extension address', async () => {
+    const data = storedData(100);
+    Object.assign(data.profiles[0].settings.text, { font: 'atkinson' });
+    await firefox.setData(data);
+    const tab = await firefox.newTab();
+    await tab.goto('/article');
+    await waitFor(() => tab.evaluate(`document.fonts.check('16px "Atkinson Hyperlegible"')`), true);
+    assert.equal(await tab.evaluate(`performance.getEntries().filter((entry) => entry.name.includes('extension://')).length`), 0);
+    assert.equal(await tab.evaluate(`document.documentElement.outerHTML.includes('extension://')`), false);
+    await tab.close();
+  });
+
   test('styles text inside open shadow roots and removes the sheet when turned off', async () => {
     await firefox.setData(storedData(150));
     const tab = await firefox.newTab();

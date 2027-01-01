@@ -111,14 +111,16 @@ test('keeps keyboard focus when moving between the two screens', async ({ setDat
 
 test('shows a value set elsewhere as such, and every option can still be chosen', async ({ worker, setData, openPopup }) => {
   const data = storedData(100);
-  Object.assign(data.profiles[0]!.settings.text, { font: 'atkinson', lineHeight: 1.6 });
+  Object.assign(data.profiles[0]!.settings.text, { weight: 500, lineHeight: 1.6, font: 'atkinson' });
   await setData(data);
   const popup = await openPopup('https://site.test/');
   await popup.getByRole('button', { name: 'More settings' }).click();
-  const font = popup.getByRole('group', { name: 'Font' });
-  await expect(font).toContainText('Atkinson Hyperlegible');
-  await expect(font.locator('[aria-pressed="true"]')).toHaveCount(0);
+  const thickness = popup.getByRole('group', { name: 'Letter thickness' });
+  await expect(thickness).toContainText('Custom');
+  await expect(thickness.locator('[aria-pressed="true"]')).toHaveCount(0);
   await expect(popup.getByRole('group', { name: 'Space between lines' })).toContainText('Custom');
+  const font = popup.getByRole('group', { name: 'Font' });
+  await expect(font.getByRole('button', { name: 'Atkinson' })).toHaveAttribute('aria-pressed', 'true');
   await font.getByRole('button', { name: 'Site’s own' }).click();
   await expect.poll(() =>
     worker.evaluate(async () => {
