@@ -41,3 +41,34 @@ jobs:
       - run: firefox --version
       - run: pnpm e2e:firefox
       - run: pnpm audit --audit-level high
+
+  # Speed check (architecture 11): Owlread's script time per page load, median of 5 runs, on the same
+  # runner for this change and for the branch it goes into, so runner speed doesn't matter.
+  speed:
+    # Only on pull requests: it compares with the branch the change goes into.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm --filter @owlread/extension exec playwright install --with-deps chromium
+      - name: Build the branch this change goes into
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_REF"
+          git worktree add "$RUNNER_TEMP/base" FETCH_HEAD
+          cd "$RUNNER_TEMP/base"
+          pnpm install --frozen-lockfile
+          pnpm build
+      - name: Speed check
+        run: pnpm --filter @owlread/extension bench --base "$RUNNER_TEMP/base/extension/.output"

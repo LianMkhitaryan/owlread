@@ -125,7 +125,7 @@ Site tests, growing in two steps:
 - Top-20 sites (before beta): saved copies, run on every PR that touches page changes. Copies are never committed to this public repo; they are stored as release assets in a separate private repo (CI cache alone is deleted after 7 days unused).
 - Top-100 sites (before 1.0): live, once a week on a schedule.
 Checks, each compared with the same page with Owlread off: new horizontal scrollbar, overlapping text, icon fonts replaced, page script errors. A site counts as broken if any check fails. Goal: under 2% of sites broken.
-Performance, on a reference article page and an iframe-heavy page: text stage under 5 ms of Owlread's own blocking script time per page load, with work done in idle time (shadow-root scans, 7) and the browser's extra style and layout work reported next to it (no limit yet); theme stage within the real-page budget (6.3); under 15 MB extra memory per tab; no visible flash (first-paint screenshot). CI benchmarks use the median of 5 runs and fail the PR on a 20% slowdown.
+Performance, on a reference article page and an iframe-heavy page: text stage under 5 ms of Owlread's own blocking script time per document (averaged over the page and its frames), with work done in idle time (shadow-root scans, 7) reported next to it; the browser's extra style and layout work is to be reported too (not measured yet, no limit); theme stage within the real-page budget (6.3); under 15 MB extra memory per tab; no visible flash (first-paint screenshot). CI benchmarks run on pull requests: the change and the branch it goes into on the same runner, turn about, median of 9 runs (at least 5), failing the PR on a slowdown of more than 20% and at least 1 ms on the page (smaller changes are measurement noise); the ms budget itself is a warning on CI runners, which are slower than the reference machine.
 
 ## 12. Room to grow
 Reader mode, read-aloud, focus mode, PDF, optional colour vision and dyslexia modules, and engine reuse in desktop or mobile apps.
@@ -165,6 +165,7 @@ Approved (Dec 14, 2026), from the text-size spike: text size by CSS zoom on the 
 Approved (Dec 31, 2026): shadow roots handled from the content script only, with no main-world script, so pages where Owlread is off carry no trace (7).
 Approved (Dec 31, 2026): shadow-root scans run in short idle-time slices; the 5 ms text-stage budget counts blocking script time, with idle work reported next to it (7, 11).
 Approved (Dec 31, 2026): Firefox end-to-end tests drive Firefox over WebDriver BiDi with Node's built-in WebSocket, no Selenium or other packages; checked on the CI runner in the PR that added them; replaces the Selenium proposal of the Dark Reader spike (11).
+Approved (Jan 1, 2027): the 5 ms text-stage budget applies per document, averaged over the page and its frames (11).
 Open: browser-only v1 (no desktop or mobile app in v1); Firefox add-on id (16).
 
 ## 15. Order of work (small PRs)

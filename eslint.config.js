@@ -83,10 +83,18 @@ export default defineConfig(
     },
   },
   {
-    // Firefox end-to-end tests run in Node.
-    files: ['extension/e2e/firefox/**'],
+    // Firefox end-to-end tests and the speed check run in Node; chrome is used inside evaluate callbacks.
+    files: ['extension/e2e/firefox/**', 'extension/e2e/perf/**'],
     languageOptions: {
-      globals: { process: 'readonly', console: 'readonly', setTimeout: 'readonly', clearTimeout: 'readonly', URL: 'readonly', WebSocket: 'readonly' },
+      globals: {
+        process: 'readonly',
+        console: 'readonly',
+        setTimeout: 'readonly',
+        clearTimeout: 'readonly',
+        URL: 'readonly',
+        WebSocket: 'readonly',
+        chrome: 'readonly',
+      },
     },
   },
   {
