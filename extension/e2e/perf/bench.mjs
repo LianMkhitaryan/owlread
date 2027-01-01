@@ -1,5 +1,6 @@
 // Speed check (architecture 11): Owlread's own script time per page load in Chromium, on a reference
-// article page and an iframe-heavy page, median of 5 runs. Blocking time and idle-time work (shadow-root
+// article page and an iframe-heavy page, median of 9 runs. The browser's own style and layout work is
+// not measured yet. Blocking time and idle-time work (shadow-root
 // scans, 7) are measured apart from a CPU profile.
 //
 //   node e2e/perf/bench.mjs                    one build: checks the 5 ms budget per document
@@ -12,15 +13,19 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 
 const HEAD = fileURLToPath(new URL('../../.output/chrome-mv3', import.meta.url));
-const RUNS = 5;
-// Text stage budget, in ms of blocking script time per document: the page and each frame (11).
+// Measured turn about, the two builds swapping who goes first each run.
+const RUNS = 9;
+// Text stage budget, in ms of blocking script time per document, averaged over the page and its frames (11).
 const BUDGET = 5;
-// A slowdown fails only past 20% and at least this many ms per document: CPU profiles sample every
-// 50 µs, and the same build measured against itself varied by up to 17%, about 0.45 ms.
+// A slowdown fails only past 20% and at least 1 ms on the page: the same build measured against
+// itself varied by up to 25% (0.93 ms) on the article page and 13% (2.7 ms) on the frames page.
 const SLOWDOWN = 0.2;
-const NOISE_FLOOR = 0.5;
-// Time after the load event that is still counted, so idle-time work is included.
+const NOISE_FLOOR = 1;
+// Time after the load event that is still counted: the first shadow-root scan and its idle work
+// are included, the later scans at 2 s and 10 s (7) are not.
 const AFTER_LOAD = 1_500;
+// Name of the idle worker in the content script (extension/lib/shadow.ts).
+const IDLE_WORKER = 'owlreadIdleWork';
 
 const paragraphs = (count) =>
   Array.from({ length: count }, (_, index) => `<p>Paragraph ${index}. ${'The quick brown fox jumps over the lazy dog. '.repeat(8)}</p>`).join('\n');
@@ -39,26 +44,15 @@ const PAGES = { 'https://article.bench/': ARTICLE, 'https://frames.bench/': FRAM
 // Documents that run Owlread on each page: the page itself, plus its frames.
 const DOCUMENTS = { 'https://article.bench/': 1, 'https://frames.bench/': 31 };
 
-/** Column of the idle worker in the built content script: the function passed to requestIdleCallback. */
-function idleWorkerColumns(build) {
-  const lines = fs.readFileSync(path.join(build, 'text.js'), 'utf8').split('\n');
-  const columns = new Set();
-  lines.forEach((line, lineNumber) => {
-    for (const call of line.matchAll(/requestIdleCallback\((\w+)\s*,/g)) {
-      const name = call[1].replace(/[$]/g, '\\$');
-      for (const definition of line.matchAll(new RegExp(`[,;{(\\s]${name}=`, 'g'))) {
-        // The profiler reports an arrow function at the start of its parameters, just after the '='.
-        const at = definition.index + definition[0].length;
-        for (let delta = 0; delta <= 2; delta++) columns.add(`${lineNumber}:${at + delta}`);
-      }
-    }
-  });
-  if (columns.size === 0) throw new Error('Could not find the idle worker in text.js; update idleWorkerColumns');
-  return columns;
+/** Fails early if the idle worker's name is gone, so idle time is never silently counted as blocking. */
+function checkIdleWorker(build) {
+  if (!fs.readFileSync(path.join(build, 'text.js'), 'utf8').includes(IDLE_WORKER)) {
+    throw new Error(`${IDLE_WORKER} not found in ${build}/text.js; update IDLE_WORKER`);
+  }
 }
 
 /** Owlread's script time on one page load: total and idle-time part, in ms. */
-async function measure(context, url, idleColumns) {
+async function measure(context, url) {
   const page = await context.newPage();
   const cdp = await context.newCDPSession(page);
   await cdp.send('Profiler.enable');
@@ -85,7 +79,7 @@ async function measure(context, url, idleColumns) {
     // The outermost Owlread frame tells who started the work: the idle worker, or anything else.
     let outer = node;
     for (let above = parent.get(id); above !== undefined; above = parent.get(above)) if (ours(nodes.get(above))) outer = nodes.get(above);
-    if (idleColumns.has(`${outer.callFrame.lineNumber}:${outer.callFrame.columnNumber}`)) idle += micros;
+    if (outer.callFrame.functionName === IDLE_WORKER) idle += micros;
   }
   return { total: total / 1000, idle: idle / 1000 };
 }
@@ -121,17 +115,22 @@ async function main() {
   const builds = { head: HEAD, ...(base ? { base } : {}) };
   // Both builds open side by side, measured turn about, so a busy moment on the machine hits both.
   const opened = {};
-  for (const [name, build] of Object.entries(builds)) opened[name] = { context: await openBrowser(build), columns: idleWorkerColumns(build) };
+  for (const [name, build] of Object.entries(builds)) {
+    checkIdleWorker(build);
+    opened[name] = await openBrowser(build);
+  }
   const runs = {};
   for (const name of Object.keys(builds)) runs[name] = Object.fromEntries(Object.keys(PAGES).map((url) => [url, []]));
   for (const url of Object.keys(PAGES)) {
     // One warm-up load per build, not counted.
-    for (const { context, columns } of Object.values(opened)) await measure(context, url, columns);
+    for (const context of Object.values(opened)) await measure(context, url);
     for (let run = 0; run < RUNS; run++) {
-      for (const [name, { context, columns }] of Object.entries(opened)) runs[name][url].push(await measure(context, url, columns));
+      const order = Object.entries(opened);
+      if (run % 2 === 1) order.reverse();
+      for (const [name, context] of order) runs[name][url].push(await measure(context, url));
     }
   }
-  for (const { context } of Object.values(opened)) await context.close();
+  for (const context of Object.values(opened)) await context.close();
   const results = {};
   for (const [name, pages] of Object.entries(runs)) {
     results[name] = {};
@@ -150,7 +149,7 @@ async function main() {
       const was = results.base[url];
       const change = was.blocking > 0 ? (head.blocking - was.blocking) / was.blocking : 0;
       line += ` (base: blocking ${ms(was.blocking)}, idle ${ms(was.idle)}; ${change >= 0 ? '+' : ''}${(change * 100).toFixed(0)}%)`;
-      if (change > SLOWDOWN && head.blocking - was.blocking >= NOISE_FLOOR * DOCUMENTS[url]) {
+      if (change > SLOWDOWN && head.blocking - was.blocking >= NOISE_FLOOR) {
         failures.push(`${url}: blocking time ${ms(was.blocking)} → ${ms(head.blocking)}, more than ${SLOWDOWN * 100}% slower`);
       }
     }

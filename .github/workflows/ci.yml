@@ -45,6 +45,8 @@ jobs:
   # Speed check (architecture 11): Owlread's script time per page load, median of 5 runs, on the same
   # runner for this change and for the branch it goes into, so runner speed doesn't matter.
   speed:
+    # Only on pull requests: it compares with the branch the change goes into.
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -60,7 +62,6 @@ jobs:
       - run: pnpm build
       - run: pnpm --filter @owlread/extension exec playwright install --with-deps chromium
       - name: Build the branch this change goes into
-        if: github.event_name == 'pull_request'
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
@@ -70,9 +71,4 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm build
       - name: Speed check
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            pnpm --filter @owlread/extension bench --base "$RUNNER_TEMP/base/extension/.output"
-          else
-            pnpm --filter @owlread/extension bench
-          fi
+        run: pnpm --filter @owlread/extension bench --base "$RUNNER_TEMP/base/extension/.output"

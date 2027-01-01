@@ -112,14 +112,17 @@ export function createShadowStyles(): ShadowStyles {
   const stack: Element[] = [];
   let idleHandle: number | undefined;
 
-  const work = (deadline: IdleDeadline): void => {
-    idleHandle = undefined;
-    try {
-      walk(deadline);
-    } finally {
-      // Always continue later, even if one root threw.
-      schedule();
-    }
+  // A method, so its name survives minifying: the speed check finds idle-time work by it (11).
+  const idle = {
+    owlreadIdleWork(deadline: IdleDeadline): void {
+      idleHandle = undefined;
+      try {
+        walk(deadline);
+      } finally {
+        // Always continue later, even if one root threw.
+        schedule();
+      }
+    },
   };
   const walk = (deadline: IdleDeadline): void => {
     const end = deadline.didTimeout ? performance.now() + FORCED_SLICE : Infinity;
@@ -153,7 +156,7 @@ export function createShadowStyles(): ShadowStyles {
   };
   function schedule(): void {
     if (idleHandle === undefined && (stack.length > 0 || queue.length > 0 || records.length > 0)) {
-      idleHandle = requestIdleCallback(work, { timeout: IDLE_TIMEOUT });
+      idleHandle = requestIdleCallback(idle.owlreadIdleWork, { timeout: IDLE_TIMEOUT });
     }
   }
   const enqueue = (scope: Scope): void => {
