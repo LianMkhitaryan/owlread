@@ -43,14 +43,17 @@
     (next === 'more' ? moreHeading : moreButton)?.focus();
   }
   // Values just chosen, shown at once until the saved data comes back (or a failed save clears them).
-  let siteDraft = $state<boolean>();
+  let siteDraft = $state<{ host: string; on: boolean }>();
   let textDraft = $state<TextPatch>({});
 
   const resolved = $derived(loaded && page?.kind === 'site' ? resolveSettings(layersFor(loaded.data, page.host)) : undefined);
   const writable = $derived(loaded?.writable === true);
   // Settings for all sites (no host, so no site overrides): what More settings shows and changes.
   const allSites = $derived(loaded ? { ...resolveSettings(layersFor(loaded.data, '')).settings.text, ...textDraft } : undefined);
-  const siteOn = $derived(siteDraft ?? resolved?.settings.enabled ?? true);
+  // A value just chosen for another site (the settings tab followed its tab elsewhere) is not shown.
+  const siteOn = $derived(
+    siteDraft && page?.kind === 'site' && siteDraft.host === page.host ? siteDraft.on : (resolved?.settings.enabled ?? true),
+  );
 
   // Changes waiting to be saved, one per control, so dragging the slider saves only its latest value.
   // Not shown on screen, so it needs no Svelte reactivity.
@@ -104,7 +107,7 @@
       const now = await readPage();
       if (now.kind !== 'site' || now.private || now.host !== shown) return;
     }
-    siteDraft = on;
+    siteDraft = { host: shown, on };
     void save('site', (data, context) => updateSite(data, shown, { enabled: on }, context));
   }
 
@@ -149,10 +152,12 @@
       window.close();
       return;
     }
-    // In a tab of its own it stays open, showing the reloaded page.
+    // In a tab of its own it stays open, showing the reloaded page, with focus on its switch (9).
     busy = false;
     access = undefined;
     await readPage();
+    await tick();
+    document.querySelector<HTMLElement>('[role="switch"]')?.focus();
   }
 
   // Opened in a tab of its own (popup.html?tab=<id>), it has room for everything and never moves.
@@ -160,10 +165,16 @@
 
   // The tab's page, read again whenever a settings tab is shown, as its tab may have moved to another
   // site or closed meanwhile.
+  let reads = 0;
   function readPage(): Promise<Page> {
+    const read = ++reads;
     return currentPage()
       .catch((): Page => ({ kind: 'unreachable' }))
-      .then((result) => (page = result));
+      .then((result) => {
+        // Reads can finish out of order: only the latest one is shown.
+        if (read === reads) page = result;
+        return result;
+      });
   }
 
   // The browser's popup window has a size limit (about 800 × 600): when the popup is bigger, as at
@@ -171,8 +182,18 @@
   async function fitOrOpenInTab(): Promise<void> {
     if (inTab) return;
     await tick();
+    // The browser resizes the popup window to its content a little later: wait two frames, and if it
+    // still looks too big, give it up to 250 ms to grow before deciding.
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const root = document.documentElement;
-    const fits = root.scrollHeight <= window.innerHeight + 1 && root.scrollWidth <= window.innerWidth + 1;
+    const overflows = (): boolean => root.scrollHeight > window.innerHeight + 1 || root.scrollWidth > window.innerWidth + 1;
+    if (overflows()) {
+      await new Promise((resolve) => {
+        window.addEventListener('resize', resolve, { once: true });
+        setTimeout(resolve, 250);
+      });
+    }
+    const fits = !overflows();
     if (!fits && (await openInTab().catch(() => false))) window.close();
     // For tests: the size has been checked.
     else root.dataset.measured = '';

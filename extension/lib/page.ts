@@ -54,7 +54,8 @@ const isRestricted = (url: URL): boolean =>
 
 /**
  * The tab the popup is for: the active tab, or, when the popup was opened in a tab of its own
- * (popup.html?tab=<id>), the tab it was opened from.
+ * (popup.html?tab=<id>), the tab it was opened from. After a browser restart a restored settings tab
+ * may point at another tab with that id; it always shows that tab's site, so nothing changes unseen.
  */
 export function targetTabId(): number | undefined {
   const id = Number(new URLSearchParams(location.search).get('tab'));
@@ -100,6 +101,8 @@ export async function openInTab(): Promise<boolean> {
   const open = contexts?.find((context) => context.tabId !== -1);
   if (open) {
     await browser.tabs.update(open.tabId, { active: true });
+    // It may have been moved to another window: bring that window forward too.
+    if (open.windowId !== -1) await browser.windows.update(open.windowId, { focused: true }).catch(() => {});
     return true;
   }
   await browser.tabs.create({ url, index: tab.index + 1, openerTabId: tab.id });
