@@ -44,11 +44,13 @@ const PAGES = { 'https://article.bench/': ARTICLE, 'https://frames.bench/': FRAM
 // Documents that run Owlread on each page: the page itself, plus its frames.
 const DOCUMENTS = { 'https://article.bench/': 1, 'https://frames.bench/': 31 };
 
-/** Fails early if the idle worker's name is gone, so idle time is never silently counted as blocking. */
-function checkIdleWorker(build) {
-  if (!fs.readFileSync(path.join(build, 'text.js'), 'utf8').includes(IDLE_WORKER)) {
-    throw new Error(`${IDLE_WORKER} not found in ${build}/text.js; update IDLE_WORKER`);
-  }
+/**
+ * Whether the build names its idle worker. The change under test must, so idle time is never silently
+ * counted as blocking; an older base build may not, and then its idle time counts as blocking (with a
+ * warning), which only makes the base look slower.
+ */
+function hasIdleWorker(build) {
+  return fs.readFileSync(path.join(build, 'text.js'), 'utf8').includes(IDLE_WORKER);
 }
 
 /** Owlread's script time on one page load: total and idle-time part, in ms. */
@@ -116,7 +118,10 @@ async function main() {
   // Both builds open side by side, measured turn about, so a busy moment on the machine hits both.
   const opened = {};
   for (const [name, build] of Object.entries(builds)) {
-    checkIdleWorker(build);
+    if (!hasIdleWorker(build)) {
+      if (name === 'head') throw new Error(`${IDLE_WORKER} not found in ${build}/text.js; update IDLE_WORKER`);
+      console.log(`::warning::The base build has no ${IDLE_WORKER}; its idle time counts as blocking`);
+    }
     opened[name] = await openBrowser(build);
   }
   const runs = {};
