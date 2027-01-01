@@ -235,3 +235,82 @@ test.describe('site access', () => {
     expect(await calls(popup)).toEqual([ALL_SITES_CHECK]);
   });
 });
+
+// Full-tab fallback (9): a popup bigger than the browser's popup window opens in a tab of its own.
+test.describe('full tab', () => {
+  test('opens in a tab of its own, for the same page, when it does not fit', async ({ context, extensionId, setData }) => {
+    await setData(undefined);
+    const popup = await context.newPage();
+    // Smaller than the popup's content, as the popup window is at 200% zoom.
+    await popup.setViewportSize({ width: 400, height: 300 });
+    await popup.addInitScript(() => {
+      const calls: unknown[][] = [];
+      (window as unknown as { calls: unknown[][] }).calls = calls;
+      chrome.tabs.query = (async () => [{ id: 7, index: 3, url: 'https://site.test/', incognito: false }]) as unknown as typeof chrome.tabs.query;
+      chrome.tabs.create = (async (properties: unknown) => void calls.push(['create', properties])) as unknown as typeof chrome.tabs.create;
+      window.close = () => void calls.push(['close']);
+    });
+    await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+    await expect
+      .poll(() => popup.evaluate(() => (window as unknown as { calls: unknown[][] }).calls))
+      .toEqual([['create', { url: `chrome-extension://${extensionId}/popup.html?tab=7`, index: 4, openerTabId: 7 }], ['close']]);
+  });
+
+  test('stays a popup in a private window, where a tab would open in a normal window', async ({ context, extensionId, setData }) => {
+    await setData(undefined);
+    const popup = await context.newPage();
+    await popup.setViewportSize({ width: 400, height: 300 });
+    await popup.addInitScript(() => {
+      const calls: unknown[][] = [];
+      (window as unknown as { calls: unknown[][] }).calls = calls;
+      chrome.tabs.query = (async () => [{ id: 7, index: 3, url: 'https://site.test/', incognito: true }]) as unknown as typeof chrome.tabs.query;
+      chrome.tabs.create = (async (properties: unknown) => void calls.push(['create', properties])) as unknown as typeof chrome.tabs.create;
+    });
+    await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+    await expect(popup.locator('html[data-measured]')).toHaveCount(1);
+    expect(await popup.evaluate(() => (window as unknown as { calls: unknown[][] }).calls)).toEqual([]);
+  });
+
+  test('stays a popup when it fits', async ({ setData, openPopup }) => {
+    await setData(undefined);
+    const popup = await openPopup('https://site.test/');
+    await expect(popup.getByRole('switch', { name: 'On this site' })).toBeVisible();
+    // The popup marks the page once it has checked its size.
+    await expect(popup.locator('html[data-measured]')).toHaveCount(1);
+    expect(await popup.evaluate(() => (window as unknown as { calls: unknown[][] }).calls)).toEqual([]);
+  });
+
+  test('in its own tab, works for the tab it was opened from', async ({ context, extensionId, worker, setData }) => {
+    await setData(undefined);
+    const site = await context.newPage();
+    await site.goto('https://site.test/');
+    const tabId = await worker.evaluate(async () => (await chrome.tabs.query({ url: 'https://site.test/*' }))[0]?.id);
+    const settings = await context.newPage();
+    await settings.goto(`chrome-extension://${extensionId}/popup.html?tab=${tabId}`);
+    await expect(settings.getByText('site.test')).toBeVisible();
+    await settings.getByRole('button', { name: 'Larger' }).click();
+    await expect.poll(() => textZoom(site)).toBe('1.1');
+    await settings.getByRole('switch', { name: 'On this site' }).click();
+    await expect.poll(() => owlreadTrace(site)).toEqual({ attribute: null, values: 0 });
+
+    // The tab moves to another site meanwhile. The switch saves nothing for the old site...
+    await site.goto('https://other.test/');
+    await settings.getByRole('switch', { name: 'On this site' }).click();
+    await expect(settings.getByText('other.test')).toBeVisible();
+    const stored = await worker.evaluate(async () => (await chrome.storage.local.get('data')).data as { sites: { host: string; settings: { enabled?: boolean } }[] });
+    expect(stored.sites.map((item) => [item.host, item.settings.enabled])).toEqual([['site.test', false]]);
+    // ...and shown again, the settings follow the tab. (Playwright keeps pages always visible and
+    // focused, so the focus a real tab switch brings is sent here.)
+    await site.goto('https://site.test/');
+    await settings.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(settings.getByText('site.test')).toBeVisible();
+  });
+
+  test('ignores a tab id that is not a tab', async ({ context, extensionId, setData }) => {
+    await setData(undefined);
+    const settings = await context.newPage();
+    await settings.goto(`chrome-extension://${extensionId}/popup.html?tab=999999`);
+    await expect(settings.getByRole('heading', { name: 'This page' })).toBeVisible();
+    await expect(settings.getByRole('switch', { name: 'On this site' })).toHaveCount(0);
+  });
+});

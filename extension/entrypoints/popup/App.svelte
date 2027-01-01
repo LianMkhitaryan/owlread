@@ -15,7 +15,7 @@
   import { onMount, tick } from 'svelte';
   import Choice from './Choice.svelte';
   import { formatNumber, t } from '../../lib/i18n';
-  import { allowAllSites, currentPage, reloadTab, type Page } from '../../lib/page';
+  import { allowAllSites, currentPage, openInTab, reloadTab, targetTabId, type Page } from '../../lib/page';
   import { editContext, loadData, onDataChanged, updateData, type LoadedData } from '../../lib/storage';
 
   type Change = (data: StoredData, context: EditContext) => StoredData;
@@ -95,11 +95,17 @@
     if (saveFailed) await refresh();
   }
 
-  function setSiteOn(on: boolean): void {
+  async function setSiteOn(on: boolean): Promise<void> {
     if (page?.kind !== 'site' || page.private) return;
-    const host = page.host;
+    const shown = page.host;
+    // In a settings tab, the tab it is for may have moved to another site: check first, and only
+    // save for the site on screen.
+    if (inTab) {
+      const now = await readPage();
+      if (now.kind !== 'site' || now.private || now.host !== shown) return;
+    }
     siteDraft = on;
-    void save('site', (data, context) => updateSite(data, host, { enabled: on }, context));
+    void save('site', (data, context) => updateSite(data, shown, { enabled: on }, context));
   }
 
   function setSize(value: number): void {
@@ -139,15 +145,56 @@
     if (busy) return;
     busy = true;
     await reloadTab(tabId).catch(() => {});
-    window.close();
+    if (!inTab) {
+      window.close();
+      return;
+    }
+    // In a tab of its own it stays open, showing the reloaded page.
+    busy = false;
+    access = undefined;
+    await readPage();
+  }
+
+  // Opened in a tab of its own (popup.html?tab=<id>), it has room for everything and never moves.
+  const inTab = targetTabId() !== undefined;
+
+  // The tab's page, read again whenever a settings tab is shown, as its tab may have moved to another
+  // site or closed meanwhile.
+  function readPage(): Promise<Page> {
+    return currentPage()
+      .catch((): Page => ({ kind: 'unreachable' }))
+      .then((result) => (page = result));
+  }
+
+  // The browser's popup window has a size limit (about 800 × 600): when the popup is bigger, as at
+  // 200% zoom, it opens in a tab of its own instead, so nothing is cut off (9).
+  async function fitOrOpenInTab(): Promise<void> {
+    if (inTab) return;
+    await tick();
+    const root = document.documentElement;
+    const fits = root.scrollHeight <= window.innerHeight + 1 && root.scrollWidth <= window.innerWidth + 1;
+    if (!fits && (await openInTab().catch(() => false))) window.close();
+    // For tests: the size has been checked.
+    else root.dataset.measured = '';
   }
 
   onMount(() => {
-    void currentPage()
-      .catch((): Page => ({ kind: 'unreachable' }))
-      .then((found) => (page = found));
-    void refresh();
-    return onDataChanged(() => void refresh());
+    // Measured once both are on screen, so the size is the real one.
+    void Promise.all([readPage(), refresh()]).then(fitOrOpenInTab);
+    // Switching back to the settings tab shows it (visibilitychange) and focuses it (focus).
+    const onShow = (): void => {
+      if (document.visibilityState === 'visible') void readPage();
+    };
+    if (inTab) {
+      document.addEventListener('visibilitychange', onShow);
+      window.addEventListener('focus', onShow);
+    }
+    const stop = onDataChanged(() => void refresh());
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', onShow);
+      window.removeEventListener('focus', onShow);
+    };
   });
 </script>
 
@@ -187,7 +234,7 @@
             aria-checked={on}
             aria-labelledby="site-heading"
             aria-disabled={!writable || page.private}
-            onclick={() => writable && setSiteOn(!on)}>{t(on ? 'on' : 'off')}</button
+            onclick={() => writable && void setSiteOn(!on)}>{t(on ? 'on' : 'off')}</button
           >
         </section>
       {:else}
@@ -362,6 +409,8 @@
   }
   main {
     width: 25rem;
+    max-width: 100%;
+    margin: 0 auto;
     box-sizing: border-box;
     padding: 1.25rem;
     display: flex;
