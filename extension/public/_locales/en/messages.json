@@ -41,8 +41,8 @@
   "lengthFull": { "message": "Full" },
   "lengthMedium": { "message": "Medium" },
   "lengthShort": { "message": "Short" },
-  "alignLeft": { "message": "Align text left" },
-  "alignLeftHint": { "message": "No stretched gaps from justified text." },
+  "alignLeft": { "message": "No justified text" },
+  "alignLeftHint": { "message": "Even gaps between words; lines end unevenly." },
   "custom": { "message": "Custom" },
   "percent": {
     "message": "$VALUE$%",

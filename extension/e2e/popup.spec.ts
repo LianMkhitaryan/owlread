@@ -82,9 +82,11 @@ test('More settings change the open page and go back', async ({ context, setData
   await popup.getByRole('group', { name: 'Line length' }).getByRole('button', { name: 'Short' }).click();
   await expect.poll(() => text.evaluate((element) => getComputedStyle(element).maxWidth)).not.toBe('none');
   // The chosen option is marked for screen readers, and its name shows next to the heading.
-  await expect(popup.getByRole('group', { name: 'Line length' }).getByRole('button', { name: 'Short' })).toHaveAttribute('aria-pressed', 'true');
+  const length = popup.getByRole('group', { name: 'Line length' });
+  await expect(length.getByRole('button', { name: 'Short' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(length.locator('.current')).toHaveText('Short');
 
-  const alignLeft = popup.getByRole('switch', { name: 'Align text left' });
+  const alignLeft = popup.getByRole('switch', { name: 'No justified text' });
   await alignLeft.click();
   await expect(alignLeft).toHaveAttribute('aria-checked', 'true');
   await expect.poll(() => text.evaluate((element) => getComputedStyle(element).textJustify)).toBe('none');
@@ -166,7 +168,7 @@ test('locks the controls when the data is from a newer Owlread', async ({ worker
   await expect(larger).toHaveAttribute('aria-disabled', 'true');
   await popup.getByRole('button', { name: 'More settings' }).click();
   await expect(popup.getByRole('group', { name: 'Font' }).getByRole('button', { name: 'Verdana' })).toHaveAttribute('aria-disabled', 'true');
-  await expect(popup.getByRole('switch', { name: 'Align text left' })).toHaveAttribute('aria-disabled', 'true');
+  await expect(popup.getByRole('switch', { name: 'No justified text' })).toHaveAttribute('aria-disabled', 'true');
   await popup.getByRole('group', { name: 'Font' }).getByRole('button', { name: 'Verdana' }).click({ force: true });
   await popup.getByRole('button', { name: 'Back' }).click();
   await larger.click({ force: true });

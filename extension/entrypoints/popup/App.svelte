@@ -513,8 +513,9 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
+  /* Disabled controls keep full colours, so their text stays at least 7:1; a dashed border marks them. */
   button[aria-disabled='true'] {
-    opacity: 0.7;
+    border-style: dashed;
     cursor: default;
   }
   :focus-visible {

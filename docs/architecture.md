@@ -180,7 +180,7 @@ Beta 0.1:
 5. Text stage, part 1: size, font, spacing, line height, line width, plus the off switch. Done (weight and the bundled font moved to step 9).
 6. Text stage, part 2: shadow roots and page watcher, keeping the reader's place, plus the first end-to-end tests (Chromium and Firefox). Done.
 7. Popup: per-site on/off, basic controls, the "can't reach this site" notice; first axe checks. Early testing starts. Done (the profile switch moved to step 10).
-8. Popup for low vision (9): a mockup reviewed by the maintainer first, then much larger text and controls, strong contrast, light or dark from the system setting, plain words, and More settings with the font, spacing, line-height, line-length and align-left controls.
+8. Popup for low vision (9): from a reviewed mockup: much larger text and controls, strong contrast, light or dark from the system setting, plain words, and More settings with the font, spacing, line-height, line-length and align-left controls.
 9. Text thickness (weight, with outline fallback) and the bundled Atkinson Hyperlegible font (6.2).
 10. Presets by effect (5), shown as the "Look" choice on the popup's home screen, and the profile switch.
 11. Theme, part 1: glare themes through the adapter, pre-style, forced colours.

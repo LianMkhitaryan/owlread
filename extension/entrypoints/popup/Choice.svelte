@@ -62,7 +62,7 @@
   button {
     min-height: 3.25rem;
     padding: 0.375rem 0.25rem;
-    border: none;
+    border: 2px solid transparent;
     border-radius: 0.75rem;
     background: transparent;
     color: var(--text);
@@ -75,8 +75,10 @@
     background: var(--accent);
     color: var(--on-accent);
   }
+  /* Disabled controls keep full colours, so their text stays at least 7:1; a dashed border marks them. */
   button[aria-disabled='true'] {
-    opacity: 0.7;
+    border-color: var(--line);
+    border-style: dashed;
     cursor: default;
   }
 </style>
