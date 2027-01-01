@@ -68,6 +68,8 @@ test('draws text in the bundled Atkinson Hyperlegible, with no extension address
     return fonts.map((font) => font.familyName);
   };
   await expect.poll(rendered).toEqual(['Atkinson Hyperlegible']);
+  // Drawn with the faces Owlread added, not a copy installed on the machine.
+  expect(await page.evaluate(() => [...document.fonts].filter((face) => face.family === 'Atkinson Hyperlegible' && face.status === 'loaded').length)).toBe(4);
   const visible = await page.evaluate(() => ({
     urls: performance.getEntries().filter((entry) => entry.name.includes('extension://')).length,
     markup: document.documentElement.outerHTML.includes('extension://'),

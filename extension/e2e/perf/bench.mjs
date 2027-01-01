@@ -27,8 +27,10 @@ const NOISE_FLOOR = 1;
 // Time after the load event that is still counted: the first shadow-root scan and its idle work
 // are included, the later scans at 2 s and 10 s (7) are not.
 const AFTER_LOAD = 1_500;
-// Name of the idle worker in the content script (extension/lib/shadow.ts).
+// Name of the idle worker in the content script (extension/lib/shadow.ts); other idle-time work is
+// named with the same start (owlreadIdleFont in extension/lib/fonts.ts).
 const IDLE_WORKER = 'owlreadIdleWork';
+const IDLE_PREFIX = 'owlreadIdle';
 
 const paragraphs = (count) =>
   Array.from({ length: count }, (_, index) => `<p>Paragraph ${index}. ${'The quick brown fox jumps over the lazy dog. '.repeat(8)}</p>`).join('\n');
@@ -84,7 +86,7 @@ async function measure(context, url) {
     // The outermost Owlread frame tells who started the work: the idle worker, or anything else.
     let outer = node;
     for (let above = parent.get(id); above !== undefined; above = parent.get(above)) if (ours(nodes.get(above))) outer = nodes.get(above);
-    if (outer.callFrame.functionName === IDLE_WORKER) idle += micros;
+    if (outer.callFrame.functionName.startsWith(IDLE_PREFIX)) idle += micros;
   }
   return { total: total / 1000, idle: idle / 1000 };
 }
@@ -105,7 +107,8 @@ async function openBrowser(build) {
     activeProfileId: 'profile-bench',
     consents: { sync: false },
     sites: [],
-    profiles: [{ ...meta('profile-bench'), name: 'Bench', preset: null, settings: { text: { sizePercent: 150 } } }],
+    // BENCH_FONT=atkinson measures the bundled font's cost too (locally; CI keeps the site's font).
+    profiles: [{ ...meta('profile-bench'), name: 'Bench', preset: null, settings: { text: { sizePercent: 150, ...(process.env.BENCH_FONT ? { font: process.env.BENCH_FONT } : {}) } } }],
   };
   await worker.evaluate((value) => chrome.storage.local.set({ data: value }), data);
   return context;
@@ -149,7 +152,11 @@ async function main() {
   for (const [name, pages] of Object.entries(runs)) {
     results[name] = {};
     for (const [url, list] of Object.entries(pages)) {
-      results[name][url] = { blocking: median(list.map((run) => run.total - run.idle)), idle: median(list.map((run) => run.idle)) };
+      results[name][url] = {
+        blocking: median(list.map((run) => run.total - run.idle)),
+        idle: median(list.map((run) => run.idle)),
+        total: median(list.map((run) => run.total)),
+      };
     }
   }
 
@@ -161,10 +168,14 @@ async function main() {
     let line = `  ${url.padEnd(24)} blocking ${ms(head.blocking)}${perDocument}, idle ${ms(head.idle)}`;
     if (results.base) {
       const was = results.base[url];
-      const change = was.blocking > 0 ? (head.blocking - was.blocking) / was.blocking : 0;
-      line += ` (base: blocking ${ms(was.blocking)}, idle ${ms(was.idle)}; ${change >= 0 ? '+' : ''}${(change * 100).toFixed(0)}%)`;
-      if (change > SLOWDOWN && head.blocking - was.blocking >= NOISE_FLOOR) {
-        failures.push(`${url}: blocking time ${ms(was.blocking)} → ${ms(head.blocking)}, more than ${SLOWDOWN * 100}% slower`);
+      // Compared on total time: how it splits between blocking and idle moves from run to run (a
+      // slice may start a little earlier or later), while the total stays steady.
+      const total = head.total;
+      const baseTotal = was.total;
+      const change = baseTotal > 0 ? (total - baseTotal) / baseTotal : 0;
+      line += ` (base: blocking ${ms(was.blocking)}, idle ${ms(was.idle)}; total ${change >= 0 ? '+' : ''}${(change * 100).toFixed(0)}%)`;
+      if (change > SLOWDOWN && total - baseTotal >= NOISE_FLOOR) {
+        failures.push(`${url}: total time ${ms(baseTotal)} → ${ms(total)}, more than ${SLOWDOWN * 100}% slower`);
       }
     }
     console.log(line);

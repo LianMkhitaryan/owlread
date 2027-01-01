@@ -1,62 +1,53 @@
 // The bundled Atkinson Hyperlegible font (architecture 6.2), without ever showing the page an extension
 // address: Firefox gives each install its own, which pages could use to track people. The background
 // keeps the font's bytes in storage; content scripts add them to the page with FontFace, and only while
-// the font is chosen. Files and licence: public/fonts (SOURCES.md).
+// the font is chosen (lib/font-store.ts keeps them, in the background). Files and licence: public/fonts.
 import { browser } from 'wxt/browser';
 
 export const FONT_FAMILY = 'Atkinson Hyperlegible';
-const FONTS_KEY = 'fonts';
-const FONTS_VERSION = 1;
+export const FONTS_KEY = 'fonts';
+// The faces needed first (Latin, regular and bold), and the rest (Latin-extended), read when idle.
+export const FONTS_EXTRA_KEY = 'fonts-extra';
 
 // The Latin and Latin-extended character ranges of each file, as Google Fonts splits them.
 const LATIN =
   'U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD';
 const LATIN_EXT =
   'U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF';
-const FILES = [
-  { file: 'atkinson-hyperlegible-400-latin.woff2', weight: '400', unicodeRange: LATIN },
-  { file: 'atkinson-hyperlegible-400-latin-ext.woff2', weight: '400', unicodeRange: LATIN_EXT },
-  { file: 'atkinson-hyperlegible-700-latin.woff2', weight: '700', unicodeRange: LATIN },
-  { file: 'atkinson-hyperlegible-700-latin-ext.woff2', weight: '700', unicodeRange: LATIN_EXT },
+export const FILES = [
+  { file: 'atkinson-hyperlegible-400-latin.woff2', weight: '400', unicodeRange: LATIN, extra: false },
+  { file: 'atkinson-hyperlegible-700-latin.woff2', weight: '700', unicodeRange: LATIN, extra: false },
+  { file: 'atkinson-hyperlegible-400-latin-ext.woff2', weight: '400', unicodeRange: LATIN_EXT, extra: true },
+  { file: 'atkinson-hyperlegible-700-latin-ext.woff2', weight: '700', unicodeRange: LATIN_EXT, extra: true },
 ] as const;
 
-interface StoredFace {
+export interface StoredFace {
   weight: string;
   unicodeRange: string;
   /** The woff2 file, base64. */
   data: string;
 }
-interface StoredFonts {
-  version: number;
+export interface StoredFonts {
+  /** The extension version that stored them, so an update always stores its own files. */
+  version: string;
   faces: StoredFace[];
 }
 
-const isStoredFonts = (value: unknown): value is StoredFonts =>
+export const isStoredFonts = (value: unknown): value is StoredFonts =>
   typeof value === 'object' &&
   value !== null &&
-  (value as StoredFonts).version === FONTS_VERSION &&
+  typeof (value as StoredFonts).version === 'string' &&
   Array.isArray((value as StoredFonts).faces) &&
   (value as StoredFonts).faces.every((face) => typeof face?.data === 'string' && typeof face.weight === 'string' && typeof face.unicodeRange === 'string');
 
-const toBase64 = (bytes: Uint8Array): string => {
-  let binary = '';
-  for (let start = 0; start < bytes.length; start += 0x8000) binary += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
-  return btoa(binary);
-};
-const fromBase64 = (text: string): ArrayBuffer => Uint8Array.from(atob(text), (char) => char.charCodeAt(0)).buffer;
-
-/**
- * Background only: reads the bundled font files (the extension's own files, never the network) and
- * keeps their bytes in storage, unless this version is stored already.
- */
-export async function storeFonts(): Promise<void> {
-  if (isStoredFonts((await browser.storage.local.get(FONTS_KEY))[FONTS_KEY])) return;
-  const faces: StoredFace[] = [];
-  for (const { file, weight, unicodeRange } of FILES) {
-    const response = await fetch(browser.runtime.getURL(`/fonts/${file}`));
-    faces.push({ weight, unicodeRange, data: toBase64(new Uint8Array(await response.arrayBuffer())) });
-  }
-  await browser.storage.local.set({ [FONTS_KEY]: { version: FONTS_VERSION, faces } satisfies StoredFonts });
+/** Decodes base64 into bytes; Uint8Array.fromBase64 where the browser has it, else one pass. */
+function fromBase64(text: string): ArrayBuffer {
+  const native = (Uint8Array as unknown as { fromBase64?: (input: string) => Uint8Array }).fromBase64;
+  if (native) return native(text).buffer as ArrayBuffer;
+  const binary = atob(text);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+  return bytes.buffer;
 }
 
 /**
@@ -75,19 +66,39 @@ export function createPageFont(): { add: () => void; remove: () => void } {
     faces = [];
   };
 
+  // Reads one group of faces, then builds and adds them in idle time: the browser parses a font file
+  // when its FontFace is made, about 1.5 ms, which must never hold up the page (11).
+  const addGroup = async (key: string): Promise<void> => {
+    const stored: unknown = (await browser.storage.local.get(key))[key];
+    if (!isStoredFonts(stored) || !wanted) return;
+    const created = await new Promise<FontFace[]>((resolve) => {
+      // A method, so its name survives minifying: the speed check counts it as idle-time work.
+      const idle = {
+        owlreadIdleFont(): void {
+          resolve(
+            wanted
+              ? stored.faces.map((face) => new FontFace(FONT_FAMILY, fromBase64(face.data), { weight: face.weight, unicodeRange: face.unicodeRange }))
+              : [],
+          );
+        },
+      };
+      requestIdleCallback(idle.owlreadIdleFont, { timeout: 1_000 });
+    });
+    await Promise.all(created.map((face) => face.load()));
+    if (!wanted || created.length === 0) return;
+    for (const face of created) document.fonts.add(face);
+    faces = [...faces, ...created];
+  };
+
   const add = (): void => {
     wanted = true;
     if (faces.length > 0 || loading) return;
     loading = true;
     void (async () => {
       try {
-        const stored: unknown = (await browser.storage.local.get(FONTS_KEY))[FONTS_KEY];
-        if (!isStoredFonts(stored) || !wanted) return;
-        const created = stored.faces.map((face) => new FontFace(FONT_FAMILY, fromBase64(face.data), { weight: face.weight, unicodeRange: face.unicodeRange }));
-        await Promise.all(created.map((face) => face.load()));
-        if (!wanted) return;
-        for (const face of created) document.fonts.add(face);
-        faces = created;
+        // Latin first, then Latin-extended, as most text needs only Latin.
+        await addGroup(FONTS_KEY);
+        await addGroup(FONTS_EXTRA_KEY);
       } catch {
         // No font then: the page keeps the next font in the list (Verdana). Errors go to diagnostics (6.7).
       } finally {
