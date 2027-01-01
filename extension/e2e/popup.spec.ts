@@ -77,6 +77,9 @@ test('More settings change the open page and go back', async ({ context, setData
   });
   await expect.poll(() => text.evaluate((element) => getComputedStyle(element).letterSpacing)).toBe(`${spacing.size * 0.5}px`);
   await expect.poll(() => text.evaluate((element) => getComputedStyle(element).wordSpacing)).toBe(`${spacing.size}px`);
+  await popup.getByRole('group', { name: 'Letter thickness' }).getByRole('button', { name: 'Thickest' }).click();
+  // 800 on the 100 to 900 scale: an outline of 0.06 em.
+  await expect.poll(() => text.evaluate((element) => getComputedStyle(element).webkitTextStrokeWidth)).toBe(`${spacing.size * 0.06}px`);
   await popup.getByRole('group', { name: 'Font' }).getByRole('button', { name: 'Verdana' }).click();
   await expect.poll(() => text.evaluate((element) => getComputedStyle(element).fontFamily)).toContain('Verdana');
   await popup.getByRole('group', { name: 'Line length' }).getByRole('button', { name: 'Short' }).click();

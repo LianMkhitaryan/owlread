@@ -44,6 +44,10 @@
   "alignLeft": { "message": "No justified text" },
   "alignLeftHint": { "message": "Even gaps between words; lines end unevenly." },
   "custom": { "message": "Custom" },
+  "letterThickness": { "message": "Letter thickness" },
+  "thicknessNormal": { "message": "Normal" },
+  "thicknessThicker": { "message": "Thicker" },
+  "thicknessThickest": { "message": "Thickest" },
   "percent": {
     "message": "$VALUE$%",
     "description": "A text size, such as 120%.",

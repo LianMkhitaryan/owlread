@@ -21,6 +21,14 @@ describe('textStyle', () => {
     expect(styleFor({ text: { siteZoomPercent: 200 } }).features).toEqual([]);
   });
 
+  it('thickens letters with an outline above normal weight, never below', () => {
+    expect(styleFor({ text: { weight: 600 } })).toEqual({ features: ['weight'], variables: { '--owlread-stroke': '0.03em' } });
+    expect(styleFor({ text: { weight: 900 } }).variables['--owlread-stroke']).toBe('0.075em');
+    expect(styleFor({ text: { weight: 400 } }).features).toEqual([]);
+    // Thinner than normal is clamped to normal (6.2).
+    expect(styleFor({ text: { weight: 300 } }).features).toEqual([]);
+  });
+
   it('sets a font stack with fallbacks', () => {
     expect(styleFor({ text: { font: 'atkinson' } }).variables['--owlread-font']).toBe('"Atkinson Hyperlegible", Verdana, sans-serif');
     expect(styleFor({ text: { font: 'verdana' } }).variables['--owlread-font']).toBe('Verdana, sans-serif');
@@ -99,6 +107,11 @@ describe('shadowTextCss', () => {
   it('keeps slotted page text from being zoomed twice, only when size is on', () => {
     expect(shadowTextCss(['size'])).toMatch(/slot::slotted\(:is\([^)]*\)\) \{ zoom: 1 !important; \}/);
     expect(shadowTextCss(['font'])).not.toContain('slotted');
+  });
+
+  it('lets icons and code at the top of a shadow root keep their own outline and spacing', () => {
+    expect(shadowTextCss(['weight', 'letter-spacing'])).toMatch(/\{ -webkit-text-stroke: 0 !important; letter-spacing: normal !important; \}$/);
+    expect(shadowTextCss(['size'])).not.toContain('-webkit-text-stroke');
   });
 
   it('is empty without features', () => {
