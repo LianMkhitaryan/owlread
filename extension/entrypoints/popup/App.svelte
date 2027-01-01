@@ -1,6 +1,7 @@
 <script lang="ts">
-  // Popup (architecture 9): the per-site switch for the current tab and the text size for all sites.
-  // Each change is saved at once, so open pages update live through storage (7).
+  // Popup (architecture 9), low vision first: the per-site switch and the text size. Each change is
+  // saved at once, so open pages update live (7).
+  // Light or dark follows the system setting.
   import {
     layersFor,
     RANGES,
@@ -29,10 +30,12 @@
   let access = $state<'granted' | 'refused'>();
   // A permission request or a reload is under way: further clicks are ignored.
   let busy = $state(false);
-  let siteSwitch = $state<HTMLInputElement>();
+  // The switch's new value, shown at once until the saved data comes back (or a failed save clears it).
+  let siteDraft = $state<boolean>();
 
   const resolved = $derived(loaded && page?.kind === 'site' ? resolveSettings(layersFor(loaded.data, page.host)) : undefined);
   const writable = $derived(loaded?.writable === true);
+  const siteOn = $derived(siteDraft ?? resolved?.settings.enabled ?? true);
 
   // Changes waiting to be saved, one per control, so dragging the slider saves only its latest value.
   // Not shown on screen, so it needs no Svelte reactivity.
@@ -47,13 +50,11 @@
       loadFailed = true;
       return;
     }
-    // No host: no site overrides, so this is the size for all sites. While saving, the slider keeps
-    // the value under the user's hand.
+    // No host: no site overrides, so this is the size for all sites. While saving, the shown size
+    // stays the one the user just chose.
     if (saving) return;
     size = resolveSettings(layersFor(loaded.data, '')).settings.text.sizePercent;
-    // Svelte skips the DOM write when the stored value is unchanged, so after a failed save the box
-    // would keep the user's click: set it directly.
-    if (siteSwitch && resolved) siteSwitch.checked = resolved.settings.enabled;
+    siteDraft = undefined;
   }
 
   async function save(control: string, change: Change): Promise<void> {
@@ -81,6 +82,7 @@
   function setSiteOn(on: boolean): void {
     if (page?.kind !== 'site' || page.private) return;
     const host = page.host;
+    siteDraft = on;
     void save('site', (data, context) => updateSite(data, host, { enabled: on }, context));
   }
 
@@ -92,7 +94,7 @@
     void save('size', (data, context) => updateProfile(data, { text: { sizePercent } }, context));
   }
 
-  // One step down or up, snapped to the slider's steps, so a stored size such as 135 goes to 130 or 140.
+  // One step down or up, snapped to steps of 10, so a stored size such as 135 goes to 130 or 140.
   const stepDown = (): void => setSize(Math.ceil(size / SIZE_STEP) * SIZE_STEP - SIZE_STEP);
   const stepUp = (): void => setSize(Math.floor(size / SIZE_STEP) * SIZE_STEP + SIZE_STEP);
 
@@ -127,7 +129,10 @@
 </script>
 
 <main>
-  <h1>{t('extensionName')}</h1>
+  <header>
+    <h1>{t('extensionName')}</h1>
+    {#if page?.kind === 'site'}<span class="muted">{page.host}</span>{/if}
+  </header>
 
   {#if loadFailed}
     <p class="notice" role="alert">{t('loadFailed')}</p>
@@ -135,62 +140,71 @@
     <p>{t('loading')}</p>
   {:else}
     {#if !loaded.writable}
-      <p class="notice" role="alert">
-        {t(loaded.reason === 'newer-version' ? 'newerVersion' : 'unreadable')}
-      </p>
+      <p class="notice" role="alert">{t(loaded.reason === 'newer-version' ? 'newerVersion' : 'unreadable')}</p>
     {/if}
     {#if saveFailed}
       <p class="notice" role="alert">{t('saveFailed')}</p>
     {/if}
 
-    <section aria-labelledby="site-heading">
       {#if page.kind === 'site' && resolved}
-        <h2 id="site-heading">{page.host}</h2>
-        <label class="switch">
-          <input
-            type="checkbox"
+        {@const on = siteOn}
+        <section class="card">
+          <div class="card-text">
+            <h2 id="site-heading">{t('onThisSite')}</h2>
+            <p class="muted">
+              {t(page.private ? 'privateWindow' : !on && resolved.sources.enabled === 'domain' ? 'domainOff' : on ? 'siteChanged' : 'siteUnchanged')}
+            </p>
+          </div>
+          <!-- aria-disabled, not disabled, so focus stays and the click reaches the private-window check. -->
+          <button
+            type="button"
+            class="switch"
             role="switch"
-            bind:this={siteSwitch}
-            checked={resolved.settings.enabled}
-            disabled={!writable || page.private}
-            onchange={(event) => setSiteOn(event.currentTarget.checked)}
-          />
-          {t('siteOn')}
-        </label>
-        {#if page.private}
-          <p class="hint">{t('privateWindow')}</p>
-        {:else if !resolved.settings.enabled && resolved.sources.enabled === 'domain'}
-          <p class="hint">{t('domainOff')}</p>
-        {/if}
+            aria-checked={on}
+            aria-labelledby="site-heading"
+            aria-disabled={!writable || page.private}
+            onclick={() => writable && setSiteOn(!on)}>{t(on ? 'on' : 'off')}</button
+          >
+        </section>
       {:else}
-        <h2 id="site-heading">{t('thisPage')}</h2>
-        {#if page.kind === 'no-access'}
-          {@const tabId = page.tabId}
-          <!-- One status line and one button that change with the answer, so screen readers hear the
-               change and keyboard focus stays on the button (9). -->
-          <p class="hint" role="status">
-            {t(access === 'granted' ? 'accessGranted' : access === 'refused' ? 'accessRefused' : 'noAccess')}
-          </p>
-          <button type="button" class="action" aria-disabled={busy} onclick={() => (access === 'granted' ? reload(tabId) : allow())}>
-            {t(access === 'granted' ? 'reloadPage' : 'allowAccess')}
-          </button>
-        {:else}
-          <p class="hint">{t(page.kind === 'file' ? 'localFile' : 'unreachable')}</p>
-        {/if}
+        <section class="card column">
+          <h2>{t('thisPage')}</h2>
+          {#if page.kind === 'no-access'}
+            {@const tabId = page.tabId}
+            <!-- One status line and one button that change with the answer, so screen readers hear the
+                 change and keyboard focus stays on the button (9). -->
+            <p class="muted" role="status">
+              {t(access === 'granted' ? 'accessGranted' : access === 'refused' ? 'accessRefused' : 'noAccess')}
+            </p>
+            <button type="button" class="action" aria-disabled={busy} onclick={() => (access === 'granted' ? reload(tabId) : allow())}>
+              {t(access === 'granted' ? 'reloadPage' : 'allowAccess')}
+            </button>
+          {:else}
+            <p class="muted">{t(page.kind === 'file' ? 'localFile' : 'unreachable')}</p>
+          {/if}
+        </section>
       {/if}
-    </section>
 
-    <section aria-labelledby="size-heading">
-      <div class="size-heading">
-        <h2 id="size-heading">{t('textSizeAllSites')}</h2>
-        <output for="size">{t('percent', String(size))}</output>
-      </div>
-      <div class="size">
-        <!-- aria-disabled, not disabled, so keyboard focus stays on the button at the limit (9). -->
-        <button type="button" aria-label={t('smallerText')} aria-disabled={!writable || size <= RANGES.sizePercent.min} onclick={stepDown}>−</button>
+      <section class="group" aria-labelledby="size-heading">
+        <div class="size-heading">
+          <h2 id="size-heading">{t('textSize')}</h2>
+          <!-- No live region: the slider announces its value, and the buttons keep focus beside it. -->
+          <output>{t('percent', String(size))}</output>
+        </div>
+        <div class="strip two">
+          <!-- aria-disabled, not disabled, so keyboard focus stays on the button at the limit (9). -->
+          <button type="button" aria-disabled={!writable || size <= RANGES.sizePercent.min} onclick={stepDown}>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14" /></svg>{t('smaller')}
+          </button>
+          <button type="button" aria-disabled={!writable || size >= RANGES.sizePercent.max} onclick={stepUp}>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" /></svg>{t('larger')}
+          </button>
+        </div>
+        <!-- For big jumps, such as 100% to 300%, without 20 presses of Larger. A stored size off the
+             10% steps (such as 135) shows its thumb at the nearest step; the number stays exact. -->
         <input
-          id="size"
           type="range"
+          class="size-slider"
           aria-labelledby="size-heading"
           aria-valuetext={t('percent', String(size))}
           min={RANGES.sizePercent.min}
@@ -200,123 +214,185 @@
           disabled={!writable}
           oninput={(event) => setSize(event.currentTarget.valueAsNumber)}
         />
-        <button type="button" aria-label={t('largerText')} aria-disabled={!writable || size >= RANGES.sizePercent.max} onclick={stepUp}>+</button>
-      </div>
-    </section>
+      </section>
+
   {/if}
 </main>
 
 <style>
-  /* Low-vision first (9): large text in rem so the browser's text size applies, strong contrast without
-     pure black or white, big targets and a clear focus ring, light and dark from the system setting. */
+  /* Low vision first (9): Atkinson-sized type in rem so the browser's text size applies, controls at
+     least 52 px, 2 px borders, text contrast at least 7:1 with no pure black or white, light or dark
+     from the system setting, and a focus ring in a colour of its own. */
   :global(html) {
     color-scheme: light dark;
-    --text: #1c1c1c;
-    --background: #fbfaf7;
-    --muted: #3d3d3d;
-    --accent: #0b57d0;
-    --notice: #fff4d6;
+    --bg: #eef2f7;
+    --surface: #fbfcfe;
+    --track: #dce3ec;
+    --line: #66758a;
+    --text: #13233b;
+    --muted: #3c4b60;
+    --accent: #1b4fa6;
+    --on-accent: #fbfcfe;
+    --off: #c9d2dd;
+    --notice: #fdf0d2;
+    --focus: #c45d00;
   }
   @media (prefers-color-scheme: dark) {
     :global(html) {
-      --text: #ececec;
-      --background: #1e1f22;
-      --muted: #c8c8c8;
-      --accent: #8ab4f8;
-      --notice: #3a3220;
+      --bg: #0d1117;
+      --surface: #161b22;
+      --track: #0a0d12;
+      --line: #6e7681;
+      --text: #e6edf3;
+      --muted: #b1bac4;
+      --accent: #79b8ff;
+      --on-accent: #0d1117;
+      --off: #30363d;
+      --notice: #3a2f12;
+      --focus: #f2a93b;
     }
   }
   :global(body) {
     margin: 0;
     color: var(--text);
-    background: var(--background);
-    font: 1.125rem/1.5 system-ui, sans-serif;
+    background: var(--bg);
+    font: 1.25rem/1.4 Verdana, system-ui, sans-serif;
   }
-  /* Fits Chrome's 800 x 600 popup limit at 200% browser zoom (9), without notices. */
   main {
-    width: 20rem;
-    padding: 0.75rem 1rem 1rem;
-  }
-  h1 {
-    margin: 0;
-    font-size: 1.375rem;
-    line-height: 1.2;
-  }
-  h2 {
-    margin: 0.5rem 0 0.25rem;
-    font-size: 1.125rem;
-    overflow-wrap: anywhere;
-  }
-  p {
-    margin: 0.5rem 0;
-  }
-  .hint {
-    color: var(--muted);
-  }
-  .notice {
-    padding: 0.5rem 0.75rem;
-    border-radius: 0.375rem;
-    background: var(--notice);
-  }
-  .switch {
+    width: 25rem;
+    box-sizing: border-box;
+    padding: 1.25rem;
     display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    min-height: 2.75rem;
-    cursor: pointer;
+    flex-direction: column;
+    gap: 1.25rem;
   }
-  input[type='checkbox'] {
-    width: 1.5rem;
-    height: 1.5rem;
-    margin: 0;
-    accent-color: var(--accent);
-  }
-  .size {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-  }
-  input[type='range'] {
-    flex: 1;
-    min-height: 2.75rem;
-    margin: 0;
-    accent-color: var(--accent);
-  }
-  button {
-    min-width: 2.75rem;
-    min-height: 2.75rem;
-    border: 2px solid var(--text);
-    border-radius: 0.375rem;
-    color: var(--text);
-    background: transparent;
-    font: inherit;
-    font-size: 1.5rem;
-    line-height: 1;
-    cursor: pointer;
-  }
-  .action {
-    width: 100%;
-    padding: 0.5rem 0.75rem;
-    font-size: 1.125rem;
-    font-weight: 600;
-  }
-  button[aria-disabled='true'],
-  input:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
+  header,
   .size-heading {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
+    gap: 0.75rem;
+  }
+  h1 {
+    margin: 0;
+    font-size: 1.625rem;
+  }
+  h2 {
+    margin: 0;
+    font-size: 1.375rem;
+  }
+  p {
+    margin: 0;
+  }
+  .muted {
+    color: var(--muted);
+    font-size: 1.125rem;
+    overflow-wrap: anywhere;
+  }
+  .notice {
+    padding: 0.75rem 1rem;
+    border-radius: 1rem;
+    background: var(--notice);
+  }
+  .card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1rem;
+    border: 2px solid var(--line);
+    border-radius: 1rem;
+    background: var(--surface);
+  }
+  .card.column {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .card-text,
+  .group {
+    display: flex;
+    flex-direction: column;
     gap: 0.5rem;
   }
   output {
-    font-size: 1.25rem;
-    font-weight: 600;
+    font-size: 1.875rem;
+    font-weight: 700;
+  }
+  button {
+    font: inherit;
+    font-weight: 700;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .switch {
+    flex: none;
+    width: 6rem;
+    min-height: 3.5rem;
+    border: 2px solid var(--line);
+    border-radius: 1.75rem;
+    background: var(--off);
+  }
+  .switch[aria-checked='true'] {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .strip {
+    display: grid;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    border: 2px solid var(--line);
+    border-radius: 1rem;
+    background: var(--track);
+  }
+  .strip.two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .strip button {
+    min-height: 3.75rem;
+    border: 2px solid var(--line);
+    border-radius: 0.75rem;
+    background: var(--surface);
+  }
+  .strip button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.625rem;
+  }
+  .size-slider {
+    width: 100%;
+    min-height: 2.75rem;
+    margin: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .size-slider:disabled {
+    opacity: 0.7;
+    cursor: default;
+  }
+  .action {
+    min-height: 3.5rem;
+    border: 2px solid var(--accent);
+    border-radius: 1rem;
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  svg {
+    flex: none;
+    width: 1.375rem;
+    height: 1.375rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  button[aria-disabled='true'] {
+    opacity: 0.7;
+    cursor: default;
   }
   :focus-visible {
-    outline: 3px solid var(--accent);
+    outline: 4px solid var(--focus);
     outline-offset: 2px;
   }
 </style>
