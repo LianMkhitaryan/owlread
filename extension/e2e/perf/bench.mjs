@@ -117,6 +117,9 @@ async function openBrowser(build) {
 }
 
 const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
+// The fast end of the runs: noise on a shared machine only ever adds time, so comparing builds on it
+// is steadier than on the median.
+const lowerQuartile = (values) => [...values].sort((a, b) => a - b)[Math.floor((values.length - 1) / 4)];
 const ms = (value) => `${value.toFixed(2)} ms`;
 
 async function main() {
@@ -157,13 +160,15 @@ async function main() {
       results[name][url] = {
         blocking: median(list.map((run) => run.total - run.idle)),
         idle: median(list.map((run) => run.idle)),
-        total: median(list.map((run) => run.total)),
+        // For comparing builds.
+        fastBlocking: lowerQuartile(list.map((run) => run.total - run.idle)),
+        fastTotal: lowerQuartile(list.map((run) => run.total)),
       };
     }
   }
 
   const failures = [];
-  console.log(`Owlread script time per page load, Chromium, median of ${RUNS} runs:`);
+  console.log(`Owlread script time per page load, Chromium, median of ${RUNS} runs (builds compared on their fastest quarter):`);
   for (const url of Object.keys(PAGES)) {
     const head = results.head[url];
     const perDocument = DOCUMENTS[url] > 1 ? ` (${ms(head.blocking / DOCUMENTS[url])} per document)` : '';
@@ -172,17 +177,17 @@ async function main() {
       const was = results.base[url];
       // Compared on total time, which stays steady, and on blocking time with a wider margin, as how
       // work splits between blocking and idle moves from run to run.
-      const total = head.total;
-      const baseTotal = was.total;
+      const total = head.fastTotal;
+      const baseTotal = was.fastTotal;
       const change = baseTotal > 0 ? (total - baseTotal) / baseTotal : 0;
       line += ` (base: blocking ${ms(was.blocking)}, idle ${ms(was.idle)}; total ${change >= 0 ? '+' : ''}${(change * 100).toFixed(0)}%)`;
       if (change > SLOWDOWN && total - baseTotal >= NOISE_FLOOR) {
         failures.push(`${url}: total time ${ms(baseTotal)} → ${ms(total)}, more than ${SLOWDOWN * 100}% slower`);
       }
       // Work moved from idle time into the page's way, with the total unchanged, still fails.
-      const blockingChange = was.blocking > 0 ? (head.blocking - was.blocking) / was.blocking : 0;
-      if (blockingChange > SLOWDOWN && head.blocking - was.blocking >= BLOCKING_NOISE_FLOOR) {
-        failures.push(`${url}: blocking time ${ms(was.blocking)} → ${ms(head.blocking)}, more than ${SLOWDOWN * 100}% slower`);
+      const blockingChange = was.fastBlocking > 0 ? (head.fastBlocking - was.fastBlocking) / was.fastBlocking : 0;
+      if (blockingChange > SLOWDOWN && head.fastBlocking - was.fastBlocking >= BLOCKING_NOISE_FLOOR) {
+        failures.push(`${url}: blocking time ${ms(was.fastBlocking)} → ${ms(head.fastBlocking)}, more than ${SLOWDOWN * 100}% slower`);
       }
     }
     console.log(line);
