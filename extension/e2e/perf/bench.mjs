@@ -17,6 +17,9 @@ const HEAD = fileURLToPath(new URL('../../.output/chrome-mv3', import.meta.url))
 const RUNS = 9;
 // Text stage budget, in ms of blocking script time per document, averaged over the page and its frames (11).
 const BUDGET = 5;
+// The same budget for CI runners, measured about 1.7 times slower than a developer laptop: a hard
+// limit there, so small slowdowns can't add up past the budget while each PR passes on its own.
+const CI_BUDGET = 8;
 // A slowdown fails only past 20% and at least 1 ms on the page: the same build measured against
 // itself varied by up to 25% (0.93 ms) on the article page and 13% (2.7 ms) on the frames page.
 const SLOWDOWN = 0.2;
@@ -160,14 +163,13 @@ async function main() {
     }
     console.log(line);
   }
-  // The budget is in ms, so it depends on the machine: CI runners were measured about 1.7 times slower
-  // than a developer laptop. There it is a warning; the slowdown check, on one runner, is what fails.
+  // The budget is in ms, so it depends on the machine: on CI runners the limit is CI_BUDGET, and going
+  // over BUDGET there is a warning only.
   for (const url of Object.keys(PAGES)) {
     const perDocument = results.head[url].blocking / DOCUMENTS[url];
-    if (perDocument <= BUDGET) continue;
-    const message = `${url}: blocking time ${ms(perDocument)} per document is over the ${BUDGET} ms budget`;
-    if (process.env.CI) console.log(`::warning::${message} (on a CI runner)`);
-    else failures.push(message);
+    const limit = process.env.CI ? CI_BUDGET : BUDGET;
+    if (perDocument > limit) failures.push(`${url}: blocking time ${ms(perDocument)} per document is over the ${limit} ms limit`);
+    else if (perDocument > BUDGET) console.log(`::warning::${url}: blocking time ${ms(perDocument)} per document is over the ${BUDGET} ms budget (CI limit ${CI_BUDGET} ms)`);
   }
 
   if (failures.length > 0) {
