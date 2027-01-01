@@ -11,9 +11,9 @@ Out of scope: colour vision deficiency, dyslexia and migraine; don't block addin
 
 ### 1.1 Milestones
 Start small, polish, then grow. Each milestone is usable on its own; later steps never block an earlier release.
-- Beta 0.1, first release (steps 1 to 12): text size and per-site zoom, font, weight, spacing, line height and line width; glare themes with brightness and contrast; per-site settings and off switch; personal profiles and presets; shortcut; diagnostics; top-20 site tests pass. Published to all three stores.
-- Beta 0.x updates (steps 13 to 14): clean-up (shadows, animations), reading ruler, image dimming, "use the site's own dark mode".
-- 1.0 (steps 15 to 19): calibration wizard, reading check and export, top-100 site tests, accessibility audit of our UI.
+- Beta 0.1, first release (steps 1 to 15): text size and per-site zoom, font, weight, spacing, line height and line width; glare themes with brightness and contrast; per-site settings and off switch; personal profiles and presets; shortcut; diagnostics; top-20 site tests pass. Published to all three stores.
+- Beta 0.x updates (steps 16 to 17): clean-up (shadows, animations), reading ruler, image dimming, "use the site's own dark mode".
+- 1.0 (steps 18 to 22): calibration wizard, reading check and export, top-100 site tests, accessibility audit of our UI.
 - Early testing: from step 7 the maintainer uses Owlread daily, and 5 to 10 testers with keratoconus or low vision join as soon as possible. Their feedback can reorder or cut later steps.
 
 ## 2. Hard rules
@@ -166,6 +166,7 @@ Approved (Dec 31, 2026): shadow roots handled from the content script only, with
 Approved (Dec 31, 2026): shadow-root scans run in short idle-time slices; the 5 ms text-stage budget counts blocking script time, with idle work reported next to it (7, 11).
 Approved (Dec 31, 2026): Firefox end-to-end tests drive Firefox over WebDriver BiDi with Node's built-in WebSocket, no Selenium or other packages; checked on the CI runner in the PR that added them; replaces the Selenium proposal of the Dark Reader spike (11).
 Approved (Jan 1, 2027): the 5 ms text-stage budget applies per document, averaged over the page and its frames (11).
+Approved (Jan 1, 2027), from early testing: low-vision usefulness first; the popup redesign, text thickness and font, and presets come before the themes, and the shortcut and per-site zoom after them (15).
 Open: browser-only v1 (no desktop or mobile app in v1); Firefox add-on id (16).
 
 ## 15. Order of work (small PRs)
@@ -175,23 +176,26 @@ Beta 0.1:
 2. Lint and CI: GitHub Actions runs lint (including the engine browser-API ban, the network rule and security rules) and a dependency audit on every PR into develop and main; tests join CI as they are added. Done.
 3. Spike: Dark Reader, plus Firefox checks (zoom, site access, main-world script). Findings note; spike code not merged. Done (docs/spikes/01-dark-reader.md).
 4. Engine settings and tests: profiles, ids, updatedAt, consents, migrations (5). Done.
-5. Text stage, part 1: size, font, spacing, line height, line width, plus the off switch.
-6. Text stage, part 2: shadow roots and page watcher, keeping the reader's place, plus the first end-to-end tests (Chromium and Firefox).
-7. Popup: per-site on/off, profile switch, basic controls, the "can't reach this site" notice; first axe checks. Early testing starts.
-8. Shortcut and per-site zoom.
-9. Theme, part 1: glare themes through the adapter, pre-style, forced colours.
-10. Theme, part 2: brightness and contrast.
-11. Advanced mode, presets, profile editing and diagnostics (6.7).
-12. Top-20 site tests, release workflow (16), Beta 0.1 release.
+5. Text stage, part 1: size, font, spacing, line height, line width, plus the off switch. Done (weight and the bundled font moved to step 9).
+6. Text stage, part 2: shadow roots and page watcher, keeping the reader's place, plus the first end-to-end tests (Chromium and Firefox). Done.
+7. Popup: per-site on/off, basic controls, the "can't reach this site" notice; first axe checks. Early testing starts. Done (the profile switch moved to step 10).
+8. Popup for low vision (9): a mockup reviewed by the maintainer first, then much larger text and controls, strong contrast, a few preset buttons first, plain words, fine-tuning under "More".
+9. Text thickness (weight, with outline fallback) and the bundled Atkinson Hyperlegible font (6.2).
+10. Presets by effect (5), with the spacing, line-height and font controls and the profile switch in the popup.
+11. Theme, part 1: glare themes through the adapter, pre-style, forced colours.
+12. Theme, part 2: brightness and contrast.
+13. Shortcut and per-site zoom.
+14. Advanced mode, profile editing and diagnostics (6.7).
+15. Top-20 site tests, release workflow (16), Beta 0.1 release.
 Beta 0.x:
-13. Clean-up and reading ruler.
-14. Image dimming and the site's own dark mode.
+16. Clean-up and reading ruler.
+17. Image dimming and the site's own dark mode.
 1.0:
-15. Calibration, part 1: the reading-size test.
-16. Calibration, part 2: "which is clearer?" tuning that produces a profile.
-17. Reading check and export.
-18. Top-100 weekly site tests.
-19. Accessibility audit of our UI, fixes, 1.0 release.
+18. Calibration, part 1: the reading-size test.
+19. Calibration, part 2: "which is clearer?" tuning that produces a profile.
+20. Reading check and export.
+21. Top-100 weekly site tests.
+22. Accessibility audit of our UI, fixes, 1.0 release.
 
 ## 16. Versions and releases
 - Semantic versions: 0.x during beta, 1.0 at launch. The version lives in one place (extension/package.json); WXT writes it into the manifest.
