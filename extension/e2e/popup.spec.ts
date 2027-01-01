@@ -55,6 +55,74 @@ test('the size buttons work from the keyboard and keep focus at the limit', asyn
   await expect(larger).toHaveAttribute('aria-disabled', 'true');
 });
 
+test('More settings change the open page and go back', async ({ context, setData, openPopup }) => {
+  await setData(undefined);
+  const site = await context.newPage();
+  await site.goto('https://site.test/');
+  const popup = await openPopup('https://site.test/');
+  await popup.getByRole('button', { name: 'More settings' }).click();
+  await expect(popup.getByRole('heading', { name: 'More settings' })).toBeVisible();
+  await expectNoAxeViolations(popup);
+
+  const text = site.locator('#text');
+  await popup.getByRole('group', { name: 'Space between lines' }).getByRole('button', { name: '2' }).click();
+  await expect.poll(() => text.evaluate((element) => getComputedStyle(element).lineHeight)).toBe(
+    await text.evaluate((element) => `${parseFloat(getComputedStyle(element).fontSize) * 2}px`),
+  );
+  await popup.getByRole('group', { name: 'Space between letters and words' }).getByRole('button', { name: 'Most' }).click();
+  // Linked spacing at its most: 0.5 em between letters and 1 em between words (5, 6.2).
+  const spacing = await text.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { size: parseFloat(style.fontSize), letter: style.letterSpacing, word: style.wordSpacing };
+  });
+  await expect.poll(() => text.evaluate((element) => getComputedStyle(element).letterSpacing)).toBe(`${spacing.size * 0.5}px`);
+  await expect.poll(() => text.evaluate((element) => getComputedStyle(element).wordSpacing)).toBe(`${spacing.size}px`);
+  await popup.getByRole('group', { name: 'Font' }).getByRole('button', { name: 'Verdana' }).click();
+  await expect.poll(() => text.evaluate((element) => getComputedStyle(element).fontFamily)).toContain('Verdana');
+  await popup.getByRole('group', { name: 'Line length' }).getByRole('button', { name: 'Short' }).click();
+  await expect.poll(() => text.evaluate((element) => getComputedStyle(element).maxWidth)).not.toBe('none');
+  // The chosen option is marked for screen readers, and its name shows next to the heading.
+  await expect(popup.getByRole('group', { name: 'Line length' }).getByRole('button', { name: 'Short' })).toHaveAttribute('aria-pressed', 'true');
+
+  const alignLeft = popup.getByRole('switch', { name: 'Align text left' });
+  await alignLeft.click();
+  await expect(alignLeft).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(() => text.evaluate((element) => getComputedStyle(element).textJustify)).toBe('none');
+
+  await popup.getByRole('button', { name: 'Back' }).click();
+  await expect(popup.getByRole('switch', { name: 'On this site' })).toBeVisible();
+});
+
+test('keeps keyboard focus when moving between the two screens', async ({ setData, openPopup }) => {
+  await setData(undefined);
+  const popup = await openPopup('https://site.test/');
+  const more = popup.getByRole('button', { name: 'More settings' });
+  await more.focus();
+  await more.press('Enter');
+  await expect(popup.getByRole('heading', { name: 'More settings' })).toBeFocused();
+  await popup.getByRole('button', { name: 'Back' }).press('Enter');
+  await expect(popup.getByRole('button', { name: 'More settings' })).toBeFocused();
+});
+
+test('shows a value set elsewhere as such, and every option can still be chosen', async ({ worker, setData, openPopup }) => {
+  const data = storedData(100);
+  Object.assign(data.profiles[0]!.settings.text, { font: 'atkinson', lineHeight: 1.6 });
+  await setData(data);
+  const popup = await openPopup('https://site.test/');
+  await popup.getByRole('button', { name: 'More settings' }).click();
+  const font = popup.getByRole('group', { name: 'Font' });
+  await expect(font).toContainText('Atkinson Hyperlegible');
+  await expect(font.locator('[aria-pressed="true"]')).toHaveCount(0);
+  await expect(popup.getByRole('group', { name: 'Space between lines' })).toContainText('Custom');
+  await font.getByRole('button', { name: 'Site’s own' }).click();
+  await expect.poll(() =>
+    worker.evaluate(async () => {
+      const stored = (await chrome.storage.local.get('data')).data as { profiles: { settings: { text: { font?: string } } }[] };
+      return stored.profiles[0]?.settings.text.font;
+    }),
+  ).toBe('site');
+});
+
 test('shows when the whole domain is off', async ({ setData, openPopup }) => {
   await setData(storedData(100, [{ host: 'site.test', wholeDomain: true, enabled: false }]));
   const popup = await openPopup('https://news.site.test/');
@@ -96,6 +164,11 @@ test('locks the controls when the data is from a newer Owlread', async ({ worker
   await expectNoAxeViolations(popup);
   const larger = popup.getByRole('button', { name: 'Larger' });
   await expect(larger).toHaveAttribute('aria-disabled', 'true');
+  await popup.getByRole('button', { name: 'More settings' }).click();
+  await expect(popup.getByRole('group', { name: 'Font' }).getByRole('button', { name: 'Verdana' })).toHaveAttribute('aria-disabled', 'true');
+  await expect(popup.getByRole('switch', { name: 'Align text left' })).toHaveAttribute('aria-disabled', 'true');
+  await popup.getByRole('group', { name: 'Font' }).getByRole('button', { name: 'Verdana' }).click({ force: true });
+  await popup.getByRole('button', { name: 'Back' }).click();
   await larger.click({ force: true });
   // The size changes on screen before any save starts, so an unchanged value means no save began.
   await expect(popup.locator('output')).toHaveText('100%');
@@ -103,10 +176,12 @@ test('locks the controls when the data is from a newer Owlread', async ({ worker
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {
-  test(`has no axe violations in ${colorScheme} mode`, async ({ setData, openPopup }) => {
+  test(`has no axe violations in ${colorScheme} mode, on both screens`, async ({ setData, openPopup }) => {
     await setData(undefined);
     const popup = await openPopup('https://site.test/');
     await popup.emulateMedia({ colorScheme });
+    await expectNoAxeViolations(popup);
+    await popup.getByRole('button', { name: 'More settings' }).click();
     await expectNoAxeViolations(popup);
   });
 }

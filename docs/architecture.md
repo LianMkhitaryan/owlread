@@ -167,6 +167,7 @@ Approved (Dec 31, 2026): shadow-root scans run in short idle-time slices; the 5 
 Approved (Dec 31, 2026): Firefox end-to-end tests drive Firefox over WebDriver BiDi with Node's built-in WebSocket, no Selenium or other packages; checked on the CI runner in the PR that added them; replaces the Selenium proposal of the Dark Reader spike (11).
 Approved (Jan 1, 2027): the 5 ms text-stage budget applies per document, averaged over the page and its frames (11).
 Approved (Jan 1, 2027), from early testing: low-vision usefulness first; the popup redesign, text thickness and font, and presets come before the themes, and the shortcut and per-site zoom after them (15).
+Approved (Jan 1, 2027), from the popup mockup review: dark colours a near-black blue-grey with a soft blue (#79B8FF), light colours blue-grey with a deeper blue (#1B4FA6), following the system setting; the text controls live under More settings, and the presets come with step 10 (9, 15).
 Open: browser-only v1 (no desktop or mobile app in v1); Firefox add-on id (16).
 
 ## 15. Order of work (small PRs)
@@ -179,9 +180,9 @@ Beta 0.1:
 5. Text stage, part 1: size, font, spacing, line height, line width, plus the off switch. Done (weight and the bundled font moved to step 9).
 6. Text stage, part 2: shadow roots and page watcher, keeping the reader's place, plus the first end-to-end tests (Chromium and Firefox). Done.
 7. Popup: per-site on/off, basic controls, the "can't reach this site" notice; first axe checks. Early testing starts. Done (the profile switch moved to step 10).
-8. Popup for low vision (9): a mockup reviewed by the maintainer first, then much larger text and controls, strong contrast, a few preset buttons first, plain words, fine-tuning under "More".
+8. Popup for low vision (9): a mockup reviewed by the maintainer first, then much larger text and controls, strong contrast, light or dark from the system setting, plain words, and More settings with the font, spacing, line-height, line-length and align-left controls.
 9. Text thickness (weight, with outline fallback) and the bundled Atkinson Hyperlegible font (6.2).
-10. Presets by effect (5), with the spacing, line-height and font controls and the profile switch in the popup.
+10. Presets by effect (5), shown as the "Look" choice on the popup's home screen, and the profile switch.
 11. Theme, part 1: glare themes through the adapter, pre-style, forced colours.
 12. Theme, part 2: brightness and contrast.
 13. Shortcut and per-site zoom.

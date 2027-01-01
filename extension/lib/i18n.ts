@@ -6,3 +6,6 @@ export type MessageKey = keyof typeof import('../public/_locales/en/messages.jso
 
 /** The message for key in the browser's language, with $1, $2... filled from values. */
 export const t = (key: MessageKey, ...values: string[]): string => browser.i18n.getMessage(key, values);
+
+/** A number in the browser's language, such as 1.5 or 1,5. */
+export const formatNumber = (value: number): string => new Intl.NumberFormat(browser.i18n.getUILanguage()).format(value);

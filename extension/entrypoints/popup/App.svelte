@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Popup (architecture 9), low vision first: the per-site switch and the text size. Each change is
-  // saved at once, so open pages update live (7).
+  // Popup (architecture 9), low vision first: the per-site switch and the text size, with the other
+  // text settings under More settings. Each change is saved at once, so open pages update live (7).
   // Light or dark follows the system setting.
   import {
     layersFor,
@@ -9,14 +9,17 @@
     updateProfile,
     updateSite,
     type EditContext,
+    type Settings,
     type StoredData,
   } from '@owlread/engine';
-  import { onMount } from 'svelte';
-  import { t } from '../../lib/i18n';
+  import { onMount, tick } from 'svelte';
+  import Choice from './Choice.svelte';
+  import { formatNumber, t } from '../../lib/i18n';
   import { allowAllSites, currentPage, reloadTab, type Page } from '../../lib/page';
   import { editContext, loadData, onDataChanged, updateData, type LoadedData } from '../../lib/storage';
 
   type Change = (data: StoredData, context: EditContext) => StoredData;
+  type TextPatch = Partial<Settings['text']>;
 
   const SIZE_STEP = 10;
 
@@ -30,11 +33,23 @@
   let access = $state<'granted' | 'refused'>();
   // A permission request or a reload is under way: further clicks are ignored.
   let busy = $state(false);
-  // The switch's new value, shown at once until the saved data comes back (or a failed save clears it).
+  // Which screen of the popup is shown, and where focus goes when it changes (9).
+  let view = $state<'home' | 'more'>('home');
+  let moreButton = $state<HTMLButtonElement>();
+  let moreHeading = $state<HTMLHeadingElement>();
+  async function show(next: 'home' | 'more'): Promise<void> {
+    view = next;
+    await tick();
+    (next === 'more' ? moreHeading : moreButton)?.focus();
+  }
+  // Values just chosen, shown at once until the saved data comes back (or a failed save clears them).
   let siteDraft = $state<boolean>();
+  let textDraft = $state<TextPatch>({});
 
   const resolved = $derived(loaded && page?.kind === 'site' ? resolveSettings(layersFor(loaded.data, page.host)) : undefined);
   const writable = $derived(loaded?.writable === true);
+  // Settings for all sites (no host, so no site overrides): what More settings shows and changes.
+  const allSites = $derived(loaded ? { ...resolveSettings(layersFor(loaded.data, '')).settings.text, ...textDraft } : undefined);
   const siteOn = $derived(siteDraft ?? resolved?.settings.enabled ?? true);
 
   // Changes waiting to be saved, one per control, so dragging the slider saves only its latest value.
@@ -55,6 +70,7 @@
     if (saving) return;
     size = resolveSettings(layersFor(loaded.data, '')).settings.text.sizePercent;
     siteDraft = undefined;
+    textDraft = {};
   }
 
   async function save(control: string, change: Change): Promise<void> {
@@ -92,6 +108,13 @@
     size = clamped;
     const sizePercent = size;
     void save('size', (data, context) => updateProfile(data, { text: { sizePercent } }, context));
+  }
+
+  /** Saves text settings for all sites, in the active profile. */
+  function setText(control: string, patch: TextPatch): void {
+    if (!writable) return;
+    textDraft = { ...textDraft, ...patch };
+    void save(control, (data, context) => updateProfile(data, { text: patch }, context));
   }
 
   // One step down or up, snapped to steps of 10, so a stored size such as 135 goes to 130 or 140.
@@ -136,7 +159,7 @@
 
   {#if loadFailed}
     <p class="notice" role="alert">{t('loadFailed')}</p>
-  {:else if loaded === undefined || page === undefined}
+  {:else if loaded === undefined || page === undefined || allSites === undefined}
     <p>{t('loading')}</p>
   {:else}
     {#if !loaded.writable}
@@ -146,6 +169,7 @@
       <p class="notice" role="alert">{t('saveFailed')}</p>
     {/if}
 
+    {#if view === 'home'}
       {#if page.kind === 'site' && resolved}
         {@const on = siteOn}
         <section class="card">
@@ -216,6 +240,84 @@
         />
       </section>
 
+      <button type="button" class="more" bind:this={moreButton} onclick={() => show('more')}>
+        {t('moreSettings')}<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" /></svg>
+      </button>
+    {:else}
+      <div class="more-heading">
+        <button type="button" class="back" onclick={() => show('home')}>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg>{t('back')}
+        </button>
+        <h2 tabindex="-1" bind:this={moreHeading}>{t('moreSettings')}</h2>
+      </div>
+      <p class="muted">{t('allSitesNote')}</p>
+
+      <Choice
+        label={t('font')}
+        options={[
+          { value: 'site', label: t('fontSite') },
+          { value: 'verdana', label: 'Verdana' },
+          { value: 'system', label: t('fontSystem') },
+        ] as const}
+        value={allSites.font}
+        otherLabel={allSites.font === 'atkinson' ? 'Atkinson Hyperlegible' : t('custom')}
+        disabled={!writable}
+        onchange={(font) => setText('font', { font })}
+      />
+      <Choice
+        label={t('letterSpacing')}
+        options={[
+          { value: 0, label: t('spacingNone') },
+          { value: 0.25, label: t('spacingLittle') },
+          { value: 0.5, label: t('spacingMore') },
+          { value: 1, label: t('spacingMost') },
+        ]}
+        value={allSites.spacingLinked ? allSites.spacing : -1}
+        otherLabel={t('custom')}
+        disabled={!writable}
+        onchange={(spacing) => setText('spacing', { spacing, spacingLinked: true })}
+      />
+      <Choice
+        label={t('lineSpacing')}
+        options={[
+          { value: null, label: t('lineSite') },
+          { value: 1.5, label: formatNumber(1.5) },
+          { value: 1.8, label: formatNumber(1.8) },
+          { value: 2, label: formatNumber(2) },
+        ]}
+        value={allSites.lineHeight}
+        otherLabel={t('custom')}
+        disabled={!writable}
+        onchange={(lineHeight) => setText('lineHeight', { lineHeight })}
+      />
+      <Choice
+        label={t('lineLength')}
+        options={[
+          { value: null, label: t('lengthFull') },
+          { value: 70, label: t('lengthMedium') },
+          { value: 50, label: t('lengthShort') },
+        ]}
+        value={allSites.maxLineWidthCh}
+        otherLabel={t('custom')}
+        disabled={!writable}
+        onchange={(maxLineWidthCh) => setText('width', { maxLineWidthCh })}
+      />
+      <section class="card">
+        <div class="card-text">
+          <h3 id="even-heading">{t('alignLeft')}</h3>
+          <p class="muted">{t('alignLeftHint')}</p>
+        </div>
+        <button
+          type="button"
+          class="switch"
+          role="switch"
+          aria-checked={allSites.noJustify}
+          aria-labelledby="even-heading"
+          aria-disabled={!writable}
+          onclick={() => setText('noJustify', { noJustify: !allSites.noJustify })}>{t(allSites.noJustify ? 'on' : 'off')}</button
+        >
+      </section>
+    {/if}
   {/if}
 </main>
 
@@ -277,7 +379,8 @@
     margin: 0;
     font-size: 1.625rem;
   }
-  h2 {
+  h2,
+  h3 {
     margin: 0;
     font-size: 1.375rem;
   }
@@ -353,7 +456,9 @@
     border-radius: 0.75rem;
     background: var(--surface);
   }
-  .strip button {
+  .strip button,
+  .more,
+  .back {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -369,6 +474,27 @@
   .size-slider:disabled {
     opacity: 0.7;
     cursor: default;
+  }
+  .more {
+    justify-content: space-between;
+    min-height: 3.75rem;
+    padding: 0 1.125rem;
+    border: 2px solid var(--accent);
+    border-radius: 1rem;
+    background: var(--surface);
+    color: var(--accent);
+  }
+  .more-heading {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .back {
+    min-height: 3.5rem;
+    padding: 0 0.875rem;
+    border: 2px solid var(--line);
+    border-radius: 1rem;
+    background: var(--surface);
   }
   .action {
     min-height: 3.5rem;
