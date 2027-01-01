@@ -324,11 +324,12 @@
         label={t('font')}
         options={[
           { value: 'site', label: t('fontSite') },
+          { value: 'atkinson', label: 'Atkinson' },
           { value: 'verdana', label: 'Verdana' },
           { value: 'system', label: t('fontSystem') },
         ] as const}
         value={allSites.font}
-        otherLabel={allSites.font === 'atkinson' ? 'Atkinson Hyperlegible' : t('custom')}
+        otherLabel={t('custom')}
         disabled={!writable}
         onchange={(font) => setText('font', { font })}
       />

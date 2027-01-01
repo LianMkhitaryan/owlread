@@ -51,6 +51,47 @@ test('thickens letters with an outline, but not code or icons', async ({ context
   expect(await stroke('#small')).toBe(`${8 * 0.075}px`);
 });
 
+test('draws text in the bundled Atkinson Hyperlegible, with no extension address on the page', async ({ context, setData }) => {
+  const data = storedData(100);
+  Object.assign(data.profiles[0]!.settings.text, { font: 'atkinson' });
+  await setData(data);
+  const page = await context.newPage();
+  await page.goto('https://site.test/');
+  // The font the browser really used for the paragraph.
+  const cdp = await context.newCDPSession(page);
+  const rendered = async () => {
+    await cdp.send('DOM.enable');
+    await cdp.send('CSS.enable');
+    const { root } = await cdp.send('DOM.getDocument');
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#text' });
+    const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
+    return fonts.map((font) => font.familyName);
+  };
+  await expect.poll(rendered).toEqual(['Atkinson Hyperlegible']);
+  // Drawn with the faces Owlread added, not a copy installed on the machine.
+  expect(await page.evaluate(() => [...document.fonts].filter((face) => face.family === 'Atkinson Hyperlegible' && face.status === 'loaded').length)).toBe(4);
+  const visible = await page.evaluate(() => ({
+    urls: performance.getEntries().filter((entry) => entry.name.includes('extension://')).length,
+    markup: document.documentElement.outerHTML.includes('extension://'),
+  }));
+  expect(visible).toEqual({ urls: 0, markup: false });
+
+  // Another font chosen: the bundled one leaves the page.
+  Object.assign(data.profiles[0]!.settings.text, { font: 'verdana' });
+  await setData(data);
+  await expect.poll(() => page.evaluate(() => [...document.fonts].filter((face) => face.family.includes('Atkinson')).length)).toBe(0);
+
+  // Quick switching (on, off, on) still ends with the whole font.
+  const faces = () => page.evaluate(() => [...document.fonts].filter((face) => face.family === 'Atkinson Hyperlegible' && face.status === 'loaded').length);
+  Object.assign(data.profiles[0]!.settings.text, { font: 'atkinson' });
+  await setData(data);
+  Object.assign(data.profiles[0]!.settings.text, { font: 'verdana' });
+  await setData(data);
+  Object.assign(data.profiles[0]!.settings.text, { font: 'atkinson' });
+  await setData(data);
+  await expect.poll(faces).toBe(4);
+});
+
 test('styles an about:blank frame like its page', async ({ context, setData }) => {
   await setData(storedData(150));
   const page = await context.newPage();

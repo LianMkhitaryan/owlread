@@ -86,6 +86,23 @@ describe('text stage in Firefox', { timeout: 60_000 }, () => {
     await tab.close();
   });
 
+  test('adds the bundled Atkinson Hyperlegible without showing the page an extension address', async () => {
+    const data = storedData(100);
+    Object.assign(data.profiles[0].settings.text, { font: 'atkinson' });
+    await firefox.setData(data);
+    const tab = await firefox.newTab();
+    await tab.goto('/article');
+    // The four faces Owlread adds (regular and bold, Latin and Latin-extended), loaded.
+    const faces = `[...document.fonts].filter((face) => face.family === 'Atkinson Hyperlegible' && face.status === 'loaded').length`;
+    await waitFor(() => tab.evaluate(faces), 4);
+    assert.equal(await tab.evaluate(`performance.getEntries().filter((entry) => entry.name.includes('extension://')).length`), 0);
+    assert.equal(await tab.evaluate(`document.documentElement.outerHTML.includes('extension://')`), false);
+    Object.assign(data.profiles[0].settings.text, { font: 'verdana' });
+    await firefox.setData(data);
+    await waitFor(() => tab.evaluate(faces), 0);
+    await tab.close();
+  });
+
   test('styles text inside open shadow roots and removes the sheet when turned off', async () => {
     await firefox.setData(storedData(150));
     const tab = await firefox.newTab();

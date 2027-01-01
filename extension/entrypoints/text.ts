@@ -8,6 +8,7 @@ import 'virtual:owlread-text.css';
 import { layersFor, resolveSettings, ROOT_ATTRIBUTE, textStyle, type TextStyle } from '@owlread/engine';
 import { browser } from 'wxt/browser';
 import { findReadingPlace } from '../lib/anchor';
+import { createPageFont, FONT_FAMILY } from '../lib/fonts';
 import { createShadowStyles } from '../lib/shadow';
 import { onDataChanged, readData } from '../lib/storage';
 
@@ -94,6 +95,7 @@ export default defineUnlistedScript(() => {
   };
 
   const shadows = createShadowStyles();
+  const font = createPageFont();
   // An older copy of this script ran here (it left its values element): remove its shadow sheets too.
   if (staleValues.length > 0) safely(shadows.removeStale);
 
@@ -133,6 +135,9 @@ export default defineUnlistedScript(() => {
     else unwatch();
     // After the page's own styles, so a shadow-root problem never stops them (6).
     if (changed) safely(() => shadows.update(style.features));
+    // The bundled font, only while it is chosen (6.2).
+    if (style.variables['--owlread-font']?.includes(FONT_FAMILY)) font.add();
+    else font.remove();
   };
 
   // True when the page dropped the attribute or the values element, or moved them.
