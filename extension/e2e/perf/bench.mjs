@@ -116,7 +116,13 @@ const ms = (value) => `${value.toFixed(2)} ms`;
 
 async function main() {
   const baseIndex = process.argv.indexOf('--base');
-  const base = baseIndex === -1 ? undefined : path.resolve(process.argv[baseIndex + 1], 'chrome-mv3');
+  let base = baseIndex === -1 ? undefined : path.resolve(process.argv[baseIndex + 1], 'chrome-mv3');
+  // Only the content script is measured: when it is the same file in both builds, a comparison could
+  // only show noise, so only the budget is checked.
+  if (base && fs.readFileSync(path.join(base, 'text.js')).equals(fs.readFileSync(path.join(HEAD, 'text.js')))) {
+    console.log('The content script is the same in both builds: no comparison, budget only.');
+    base = undefined;
+  }
   const builds = { head: HEAD, ...(base ? { base } : {}) };
   // Both builds open side by side, measured turn about, so a busy moment on the machine hits both.
   const opened = {};

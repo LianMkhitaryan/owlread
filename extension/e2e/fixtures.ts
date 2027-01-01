@@ -79,7 +79,8 @@ interface Fixtures {
   /**
    * Opens the popup as a page, as if the active tab showed url (null: an address Owlread can't see).
    * allSites: whether Owlread has access to every site; grant: the answer to an access request.
-   * Calls to permissions.contains and request, tabs.reload and window.close are recorded in window.calls.
+   * Calls to permissions.contains and request, tabs.reload and create, and window.close are recorded in
+   * window.calls.
    */
   openPopup: (url: string | null, options?: { incognito?: boolean; allSites?: boolean; grant?: boolean }) => Promise<Page>;
 }
@@ -132,9 +133,10 @@ export const test = base.extend<Fixtures>({
         ([tabUrl, incognito, allSites, grant]) => {
           const calls: unknown[][] = [];
           (window as unknown as { calls: unknown[][] }).calls = calls;
-          const tab = { id: 7, incognito, ...(tabUrl === null ? {} : { url: tabUrl }) };
+          const tab = { id: 7, index: 3, incognito, ...(tabUrl === null ? {} : { url: tabUrl }) };
           chrome.tabs.query = (async () => [tab]) as unknown as typeof chrome.tabs.query;
           chrome.tabs.reload = (async (id: number) => void calls.push(['reload', id])) as unknown as typeof chrome.tabs.reload;
+          chrome.tabs.create = (async (properties: unknown) => void calls.push(['create', properties])) as unknown as typeof chrome.tabs.create;
           chrome.permissions.contains = (async (query: unknown) => {
             calls.push(['contains', query]);
             return allSites;
