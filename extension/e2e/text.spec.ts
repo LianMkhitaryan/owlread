@@ -27,6 +27,23 @@ test('applies the profile text size and follows changes live', async ({ context,
   await expect.poll(() => textZoom(page)).toBe('2');
 });
 
+test('thickens letters with an outline, but not code or icons', async ({ context, setData }) => {
+  const data = storedData(100);
+  Object.assign(data.profiles[0]!.settings.text, { weight: 900 });
+  await setData(data);
+  const page = await context.newPage();
+  await page.goto('https://site.test/');
+  const stroke = (selector: string) => page.locator(selector).evaluate((element) => getComputedStyle(element).webkitTextStrokeWidth);
+  await expect.poll(() => stroke('#text')).not.toBe('0px');
+  await page.evaluate(() => {
+    const paragraph = document.getElementById('text')!;
+    paragraph.insertAdjacentElement('beforeend', Object.assign(document.createElement('code'), { id: 'code', textContent: 'x = 1' }));
+    paragraph.insertAdjacentElement('beforeend', Object.assign(document.createElement('span'), { id: 'icon', className: 'material-symbols', textContent: 'home' }));
+  });
+  expect(await stroke('#code')).toBe('0px');
+  expect(await stroke('#icon')).toBe('0px');
+});
+
 test('styles an about:blank frame like its page', async ({ context, setData }) => {
   await setData(storedData(150));
   const page = await context.newPage();

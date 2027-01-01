@@ -333,6 +333,18 @@
         onchange={(font) => setText('font', { font })}
       />
       <Choice
+        label={t('letterThickness')}
+        options={[
+          { value: 400, label: t('thicknessNormal') },
+          { value: 600, label: t('thicknessThicker') },
+          { value: 800, label: t('thicknessThickest') },
+        ]}
+        value={allSites.weight}
+        otherLabel={t('custom')}
+        disabled={!writable}
+        onchange={(weight) => setText('weight', { weight })}
+      />
+      <Choice
         label={t('letterSpacing')}
         options={[
           { value: 0, label: t('spacingNone') },

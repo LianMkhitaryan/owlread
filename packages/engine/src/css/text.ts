@@ -8,12 +8,13 @@ import type { Font, Settings } from '../settings/types';
 /** Root attribute that holds the active feature tokens. */
 export const ROOT_ATTRIBUTE = 'data-owlread';
 
-export const TEXT_FEATURES = ['size', 'font', 'letter-spacing', 'word-spacing', 'line-height', 'width', 'no-justify'] as const;
+export const TEXT_FEATURES = ['size', 'font', 'weight', 'letter-spacing', 'word-spacing', 'line-height', 'width', 'no-justify'] as const;
 export type TextFeature = (typeof TEXT_FEATURES)[number];
 
 export const TEXT_VARIABLES = [
   '--owlread-zoom',
   '--owlread-font',
+  '--owlread-stroke',
   '--owlread-letter-spacing',
   '--owlread-word-spacing',
   '--owlread-line-height',
@@ -65,6 +66,10 @@ function textRules(scope: Scope): [TextFeature, string][] {
     ['size', `${on('size', CONTAINERS)}:not(:is(${CONTAINERS}) *) { zoom: var(--owlread-zoom) !important; }`],
     // Set on containers and inherited; elements that set their own font-family (icons, code) keep it.
     ['font', `${on('font', CONTAINERS)}:not(${KEEP}) { font-family: var(--owlread-font) !important; }`],
+    // Thicker letters for any font, the site's own too: a fine outline drawn under the fill, so the
+    // letter shapes stay crisp (6.2). Inherited, so icons and code reset it.
+    ['weight', `${on('weight', CONTAINERS)}:not(${KEEP}) { -webkit-text-stroke: var(--owlread-stroke) currentColor !important; paint-order: stroke fill !important; }`],
+    ['weight', `${kept('weight')} { -webkit-text-stroke: 0 !important; }`],
     ['letter-spacing', `${inside('letter-spacing')} { letter-spacing: var(--owlread-letter-spacing) !important; }`],
     ['letter-spacing', `${kept('letter-spacing')} { letter-spacing: normal !important; }`],
     ['word-spacing', `${inside('word-spacing')} { word-spacing: var(--owlread-word-spacing) !important; }`],
@@ -107,8 +112,7 @@ const cssNumber = (value: number): string => String(Math.round(value * 1000) / 1
 
 /**
  * Feature tokens and variable values for resolved, validated settings.
- * Values that leave the page as it is turn their feature off. Per-site browser zoom is not CSS (6.1);
- * weight is not handled yet.
+ * Values that leave the page as it is turn their feature off. Per-site browser zoom is not CSS (6.1).
  */
 export function textStyle(settings: Settings): TextStyle {
   const style: TextStyle = { features: [], variables: {} };
@@ -121,6 +125,9 @@ export function textStyle(settings: Settings): TextStyle {
 
   if (text.sizePercent !== 100) add('size', { '--owlread-zoom': cssNumber(text.sizePercent / 100) });
   if (text.font !== 'site') add('font', { '--owlread-font': FONT_STACKS[text.font] });
+  // Above normal (400), an outline thickens every letter, up to 0.075 em at the heaviest (900):
+  // compared on real text, 0.1 em starts to fill letters in.
+  if (text.weight > 400) add('weight', { '--owlread-stroke': `${cssNumber(((text.weight - 400) / 500) * 0.075)}em` });
 
   // Linked: one level scales both up to their range maximums, so word spacing grows with letter spacing (6.2).
   const letter = text.spacingLinked ? text.spacing * RANGES.letterSpacingEm.max : (text.letterSpacingEm ?? 0);

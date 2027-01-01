@@ -25,7 +25,7 @@ export interface TextSettings {
   sizePercent: number;
   /** Per-site browser zoom, only on sites where the user set it (6.1). */
   siteZoomPercent?: number;
-  /** Minimum font weight: the default avoids thin text without adding bold (6.2). */
+  /** Letter thickness on the CSS font-weight scale; above 400, letters get a fine outline (6.2). */
   weight: number;
   /** Linked spacing level, 0 = the site's own spacing (6.2). */
   spacing: number;

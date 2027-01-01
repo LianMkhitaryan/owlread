@@ -21,6 +21,13 @@ describe('textStyle', () => {
     expect(styleFor({ text: { siteZoomPercent: 200 } }).features).toEqual([]);
   });
 
+  it('thickens letters with an outline above normal weight, never below', () => {
+    expect(styleFor({ text: { weight: 600 } })).toEqual({ features: ['weight'], variables: { '--owlread-stroke': '0.03em' } });
+    expect(styleFor({ text: { weight: 900 } }).variables['--owlread-stroke']).toBe('0.075em');
+    expect(styleFor({ text: { weight: 400 } }).features).toEqual([]);
+    expect(styleFor({ text: { weight: 300 } }).features).toEqual([]);
+  });
+
   it('sets a font stack with fallbacks', () => {
     expect(styleFor({ text: { font: 'atkinson' } }).variables['--owlread-font']).toBe('"Atkinson Hyperlegible", Verdana, sans-serif');
     expect(styleFor({ text: { font: 'verdana' } }).variables['--owlread-font']).toBe('Verdana, sans-serif');
