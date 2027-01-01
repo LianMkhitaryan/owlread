@@ -56,27 +56,29 @@ function fromBase64(text: string): ArrayBuffer {
  */
 export function createPageFont(): { add: () => void; remove: () => void } {
   let faces: FontFace[] = [];
-  // Which call is current, so a remove while the bytes load wins.
+  // Every add and remove starts a new run; a run only adds faces while it is still the latest, so
+  // quick switching (on, off, on) always ends with the whole font or none of it.
+  let run = 0;
   let wanted = false;
-  let loading = false;
 
   const remove = (): void => {
+    run++;
     wanted = false;
     for (const face of faces) document.fonts.delete(face);
     faces = [];
   };
 
-  // Reads one group of faces, then builds and adds them in idle time: the browser parses a font file
-  // when its FontFace is made, about 1.5 ms, which must never hold up the page (11).
-  const addGroup = async (key: string): Promise<void> => {
+  // Reads one group of faces, then builds them in idle time: the browser parses a font file when its
+  // FontFace is made, about 1.5 ms, which must never hold up the page (11).
+  const addGroup = async (key: string, mine: number): Promise<void> => {
     const stored: unknown = (await browser.storage.local.get(key))[key];
-    if (!isStoredFonts(stored) || !wanted) return;
+    if (!isStoredFonts(stored) || mine !== run) return;
     const created = await new Promise<FontFace[]>((resolve) => {
       // A method, so its name survives minifying: the speed check counts it as idle-time work.
       const idle = {
         owlreadIdleFont(): void {
           resolve(
-            wanted
+            mine === run
               ? stored.faces.map((face) => new FontFace(FONT_FAMILY, fromBase64(face.data), { weight: face.weight, unicodeRange: face.unicodeRange }))
               : [],
           );
@@ -85,24 +87,22 @@ export function createPageFont(): { add: () => void; remove: () => void } {
       requestIdleCallback(idle.owlreadIdleFont, { timeout: 1_000 });
     });
     await Promise.all(created.map((face) => face.load()));
-    if (!wanted || created.length === 0) return;
+    if (mine !== run || created.length === 0) return;
     for (const face of created) document.fonts.add(face);
     faces = [...faces, ...created];
   };
 
   const add = (): void => {
+    if (wanted) return;
     wanted = true;
-    if (faces.length > 0 || loading) return;
-    loading = true;
+    const mine = ++run;
     void (async () => {
       try {
         // Latin first, then Latin-extended, as most text needs only Latin.
-        await addGroup(FONTS_KEY);
-        await addGroup(FONTS_EXTRA_KEY);
+        await addGroup(FONTS_KEY, mine);
+        await addGroup(FONTS_EXTRA_KEY, mine);
       } catch {
         // No font then: the page keeps the next font in the list (Verdana). Errors go to diagnostics (6.7).
-      } finally {
-        loading = false;
       }
     })();
   };

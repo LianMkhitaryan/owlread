@@ -80,6 +80,16 @@ test('draws text in the bundled Atkinson Hyperlegible, with no extension address
   Object.assign(data.profiles[0]!.settings.text, { font: 'verdana' });
   await setData(data);
   await expect.poll(() => page.evaluate(() => [...document.fonts].filter((face) => face.family.includes('Atkinson')).length)).toBe(0);
+
+  // Quick switching (on, off, on) still ends with the whole font.
+  const faces = () => page.evaluate(() => [...document.fonts].filter((face) => face.family === 'Atkinson Hyperlegible' && face.status === 'loaded').length);
+  Object.assign(data.profiles[0]!.settings.text, { font: 'atkinson' });
+  await setData(data);
+  Object.assign(data.profiles[0]!.settings.text, { font: 'verdana' });
+  await setData(data);
+  Object.assign(data.profiles[0]!.settings.text, { font: 'atkinson' });
+  await setData(data);
+  await expect.poll(faces).toBe(4);
 });
 
 test('styles an about:blank frame like its page', async ({ context, setData }) => {

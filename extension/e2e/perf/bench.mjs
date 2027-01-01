@@ -20,10 +20,12 @@ const BUDGET = 5;
 // The same budget for CI runners, measured about 1.7 times slower than a developer laptop: a hard
 // limit there, so small slowdowns can't add up past the budget while each PR passes on its own.
 const CI_BUDGET = 8;
-// A slowdown fails only past 20% and at least 1 ms on the page: the same build measured against
-// itself varied by up to 25% (0.93 ms) on the article page and 13% (2.7 ms) on the frames page.
+// A slowdown fails past 20% and at least 1 ms of total time on the page: the same build measured
+// against itself varied by up to 25% (0.93 ms). Blocking time alone fails past 20% and 2 ms, as how
+// work splits between blocking and idle moved by up to 1.2 ms between runs.
 const SLOWDOWN = 0.2;
 const NOISE_FLOOR = 1;
+const BLOCKING_NOISE_FLOOR = 2;
 // Time after the load event that is still counted: the first shadow-root scan and its idle work
 // are included, the later scans at 2 s and 10 s (7) are not.
 const AFTER_LOAD = 1_500;
@@ -168,14 +170,19 @@ async function main() {
     let line = `  ${url.padEnd(24)} blocking ${ms(head.blocking)}${perDocument}, idle ${ms(head.idle)}`;
     if (results.base) {
       const was = results.base[url];
-      // Compared on total time: how it splits between blocking and idle moves from run to run (a
-      // slice may start a little earlier or later), while the total stays steady.
+      // Compared on total time, which stays steady, and on blocking time with a wider margin, as how
+      // work splits between blocking and idle moves from run to run.
       const total = head.total;
       const baseTotal = was.total;
       const change = baseTotal > 0 ? (total - baseTotal) / baseTotal : 0;
       line += ` (base: blocking ${ms(was.blocking)}, idle ${ms(was.idle)}; total ${change >= 0 ? '+' : ''}${(change * 100).toFixed(0)}%)`;
       if (change > SLOWDOWN && total - baseTotal >= NOISE_FLOOR) {
         failures.push(`${url}: total time ${ms(baseTotal)} → ${ms(total)}, more than ${SLOWDOWN * 100}% slower`);
+      }
+      // Work moved from idle time into the page's way, with the total unchanged, still fails.
+      const blockingChange = was.blocking > 0 ? (head.blocking - was.blocking) / was.blocking : 0;
+      if (blockingChange > SLOWDOWN && head.blocking - was.blocking >= BLOCKING_NOISE_FLOOR) {
+        failures.push(`${url}: blocking time ${ms(was.blocking)} → ${ms(head.blocking)}, more than ${SLOWDOWN * 100}% slower`);
       }
     }
     console.log(line);
