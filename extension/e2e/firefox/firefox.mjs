@@ -58,11 +58,11 @@ export async function startFirefox(pages) {
     fs.appendFileSync(
       path.join(extension, 'background.js'),
       `\nbrowser.tabs.onUpdated.addListener(async (tabId, info, tab) => {
-  if (info.status !== 'complete' || !tab.url?.startsWith('${origin}/__owlread/set#')) return;
-  const value = JSON.parse(decodeURIComponent(new URL(tab.url).hash.slice(1)));
-  if (value === null) await browser.storage.local.remove('data');
-  else await browser.storage.local.set({ data: value });
-  await browser.tabs.update(tabId, { url: '${origin}/__owlread/done' });
+  if (info.status !== 'complete' || !tab.url?.startsWith('${origin}/__owlread/set?')) return;
+  const { id, data } = JSON.parse(decodeURIComponent(new URL(tab.url).hash.slice(1)));
+  if (data === null) await browser.storage.local.remove('data');
+  else await browser.storage.local.set({ data });
+  await browser.tabs.update(tabId, { url: '${origin}/__owlread/done?' + id });
 });\n`,
     );
 
@@ -158,17 +158,25 @@ export async function startFirefox(pages) {
     }
 
     /**
-     * Replaces Owlread's stored data (null removes it), through the hook tab. Navigates again if the
-     * hook hasn't answered after a second, in case the background was still starting.
+     * Replaces Owlread's stored data (null removes it), through the hook tab. Each change has its own
+     * id, which the hook sends back, so a late answer to an earlier try is never mistaken for this one.
+     * Asks again if there is no answer after 2 s, in case the background was still starting.
      */
+    let changes = 0;
     async function setData(data) {
-      const url = `${origin}/__owlread/set#${encodeURIComponent(JSON.stringify(data))}`;
-      for (let attempt = 0; attempt < 5; attempt++) {
-        await send('browsingContext.navigate', { context: hook, url: `${origin}/__owlread/wait`, wait: 'complete' });
-        await send('browsingContext.navigate', { context: hook, url, wait: 'complete' });
-        for (let tries = 0; tries < 20; tries++) {
-          const { result } = await send('script.evaluate', { target: { context: hook }, expression: 'location.pathname', awaitPromise: false });
-          if (result.value === '/__owlread/done') return;
+      const id = ++changes;
+      // The try number is in the query, so each try is a real page load the hook sees, not only a
+      // change of the fragment.
+      const url = (attempt) => `${origin}/__owlread/set?try=${attempt}#${encodeURIComponent(JSON.stringify({ id, data }))}`;
+      const answered = async () => {
+        const { result } = await send('script.evaluate', { target: { context: hook }, expression: 'location.pathname + location.search', awaitPromise: false });
+        return result.value === `/__owlread/done?${id}`;
+      };
+      for (let attempt = 0; attempt < 3; attempt++) {
+        // The hook's own redirect may cut this navigation short; that is not an error.
+        await send('browsingContext.navigate', { context: hook, url: url(attempt), wait: 'none' }).catch(() => {});
+        for (let tries = 0; tries < 40; tries++) {
+          if (await answered().catch(() => false)) return;
           await new Promise((resolve) => setTimeout(resolve, 50));
         }
       }
