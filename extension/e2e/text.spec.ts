@@ -42,6 +42,13 @@ test('thickens letters with an outline, but not code or icons', async ({ context
   });
   expect(await stroke('#code')).toBe('0px');
   expect(await stroke('#icon')).toBe('0px');
+  // Smaller text inside gets an outline in proportion to its own size, not the paragraph's.
+  await page.evaluate(() => {
+    const small = Object.assign(document.createElement('small'), { id: 'small', textContent: 'note' });
+    small.style.fontSize = '8px';
+    document.getElementById('text')!.append(small);
+  });
+  expect(await stroke('#small')).toBe(`${8 * 0.075}px`);
 });
 
 test('styles an about:blank frame like its page', async ({ context, setData }) => {

@@ -108,6 +108,11 @@ describe('shadowTextCss', () => {
     expect(shadowTextCss(['font'])).not.toContain('slotted');
   });
 
+  it('lets icons and code at the top of a shadow root keep their own outline and spacing', () => {
+    expect(shadowTextCss(['weight', 'letter-spacing'])).toMatch(/\{ -webkit-text-stroke: 0 !important; letter-spacing: normal !important; \}$/);
+    expect(shadowTextCss(['size'])).not.toContain('-webkit-text-stroke');
+  });
+
   it('is empty without features', () => {
     expect(shadowTextCss([])).toBe('');
   });

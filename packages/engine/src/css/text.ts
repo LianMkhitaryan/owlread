@@ -66,9 +66,11 @@ function textRules(scope: Scope): [TextFeature, string][] {
     ['size', `${on('size', CONTAINERS)}:not(:is(${CONTAINERS}) *) { zoom: var(--owlread-zoom) !important; }`],
     // Set on containers and inherited; elements that set their own font-family (icons, code) keep it.
     ['font', `${on('font', CONTAINERS)}:not(${KEEP}) { font-family: var(--owlread-font) !important; }`],
-    // Thicker letters for any font, the site's own too: a fine outline drawn under the fill, so the
-    // letter shapes stay crisp (6.2). Inherited, so icons and code reset it.
-    ['weight', `${on('weight', CONTAINERS)}:not(${KEEP}) { -webkit-text-stroke: var(--owlread-stroke) currentColor !important; paint-order: stroke fill !important; }`],
+    // Thicker letters for any font, the site's own too: an outline in the text colour widens every
+    // stroke (6.2). Set on each element, like spacing, so its em width follows that element's size;
+    // icons and code keep their own. Known limit: text painted with a gradient or clipped background
+    // (background-clip: text) gets an outline in its plain colour; site fixes (6.5) can turn it off.
+    ['weight', `${inside('weight')} { -webkit-text-stroke: var(--owlread-stroke) currentColor !important; }`],
     ['weight', `${kept('weight')} { -webkit-text-stroke: 0 !important; }`],
     ['letter-spacing', `${inside('letter-spacing')} { letter-spacing: var(--owlread-letter-spacing) !important; }`],
     ['letter-spacing', `${kept('letter-spacing')} { letter-spacing: normal !important; }`],
@@ -98,6 +100,14 @@ export function shadowTextCss(features: readonly TextFeature[]): string {
   // Page content slotted into a container here is already zoomed by the page's rule: no second zoom.
   // An important rule from inside the shadow tree wins over the page's important rule.
   if (features.includes('size')) rules.push(`:is(${CONTAINERS}) slot::slotted(:is(${CONTAINERS})) { zoom: 1 !important; }`);
+  // Icons and code at the top of a shadow root inherit outline and spacing from the host's paragraph:
+  // they keep their own there too.
+  const resets = [
+    features.includes('weight') ? '-webkit-text-stroke: 0 !important;' : '',
+    features.includes('letter-spacing') ? 'letter-spacing: normal !important;' : '',
+    features.includes('word-spacing') ? 'word-spacing: normal !important;' : '',
+  ].filter(Boolean);
+  if (resets.length > 0) rules.push(`:is(${KEEP}) { ${resets.join(' ')} }`);
   return rules.join('\n');
 }
 
