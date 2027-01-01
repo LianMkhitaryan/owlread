@@ -18,27 +18,36 @@ test('the size buttons and the site switch change the open page', async ({ conte
   await site.goto('https://site.test/');
   const popup = await openPopup('https://site.test/');
 
-  await expect(popup.getByRole('heading', { name: 'site.test' })).toBeVisible();
-  await popup.getByRole('button', { name: 'Larger text' }).click();
-  await popup.getByRole('button', { name: 'Larger text' }).click();
+  await expect(popup.getByText('site.test')).toBeVisible();
+  await popup.getByRole('button', { name: 'Larger' }).click();
+  await popup.getByRole('button', { name: 'Larger' }).click();
   await expect(popup.locator('output')).toHaveText('120%');
   await expect.poll(() => textZoom(site)).toBe('1.2');
 
-  const toggle = popup.getByRole('switch', { name: 'On for this site' });
+  const toggle = popup.getByRole('switch', { name: 'On this site' });
   await toggle.uncheck();
   await expect.poll(() => owlreadTrace(site)).toEqual({ attribute: null, values: 0 });
   await toggle.check();
   await expect.poll(() => textZoom(site)).toBe('1.2');
 });
 
-test('the slider works from the keyboard and keeps focus at the limit', async ({ setData, openPopup }) => {
+test('the size slider makes big jumps, from the keyboard too', async ({ setData, openPopup }) => {
+  await setData(storedData(100));
+  const popup = await openPopup('https://site.test/');
+  const slider = popup.getByRole('slider', { name: 'Text size' });
+  await slider.press('End');
+  await expect(popup.locator('output')).toHaveText('400%');
+  await slider.press('ArrowLeft');
+  await expect(popup.locator('output')).toHaveText('390%');
+});
+
+test('the size buttons work from the keyboard and keep focus at the limit', async ({ setData, openPopup }) => {
   await setData(storedData(380));
   const popup = await openPopup('https://site.test/');
-  await popup.getByRole('slider').press('ArrowRight');
-  await expect(popup.locator('output')).toHaveText('390%');
-
-  const larger = popup.getByRole('button', { name: 'Larger text' });
+  const larger = popup.getByRole('button', { name: 'Larger' });
   await larger.focus();
+  await larger.press('Enter');
+  await expect(popup.locator('output')).toHaveText('390%');
   await larger.press('Enter');
   await larger.press('Enter');
   await expect(popup.locator('output')).toHaveText('400%');
@@ -59,13 +68,10 @@ test('saves no site from a private window', async ({ worker, setData, openPopup 
   const popup = await openPopup('https://site.test/', { incognito: true });
   const toggle = popup.getByRole('switch');
   await expect(toggle).toBeDisabled();
-  // A disabled box can't be clicked, so send the change from script: the popup's own check must stop it.
-  await toggle.evaluate((input: HTMLInputElement) => {
-    input.checked = false;
-    input.dispatchEvent(new Event('change', { bubbles: true }));
-  });
+  // The switch is only marked disabled, so a forced click reaches it: the popup's own check must stop it.
+  await toggle.click({ force: true });
   // A size change still saves (it is not per-site), which also shows the popup was able to save.
-  await popup.getByRole('button', { name: 'Larger text' }).click();
+  await popup.getByRole('button', { name: 'Larger' }).click();
   await expect.poll(async () => worker.evaluate(async () => (await chrome.storage.local.get('data')).data !== undefined)).toBe(true);
   const stored = await worker.evaluate(async () => (await chrome.storage.local.get('data')).data as { sites?: unknown[] } | undefined);
   const sites = stored?.sites ?? [];
@@ -88,7 +94,7 @@ test('locks the controls when the data is from a newer Owlread', async ({ worker
   const popup = await openPopup('https://site.test/');
   await expect(popup.getByRole('alert')).toContainText('newer version of Owlread');
   await expectNoAxeViolations(popup);
-  const larger = popup.getByRole('button', { name: 'Larger text' });
+  const larger = popup.getByRole('button', { name: 'Larger' });
   await expect(larger).toHaveAttribute('aria-disabled', 'true');
   await larger.click({ force: true });
   // The size changes on screen before any save starts, so an unchanged value means no save began.
