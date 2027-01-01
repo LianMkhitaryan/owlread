@@ -80,7 +80,7 @@ describe('parseSettings', () => {
     expect(s.text).toMatchObject({
       sizePercent: 50,
       siteZoomPercent: 30,
-      weight: 100,
+      weight: 400,
       spacing: 0,
       letterSpacingEm: 0,
       wordSpacingEm: 0,

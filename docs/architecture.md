@@ -60,7 +60,7 @@ One static stylesheet at document_start, with CSS variables for the values; text
 Text size (6.1): CSS zoom on the outermost text containers, so line height and spacing grow with the text and nested containers don't compound. Text outside them, mostly site interface, may stay unscaled; the top-20 site tests show where this hurts (11). Spike result: docs/spikes/02-text-size.md.
 Letter and word spacing linked: widening letters without widening words slowed reading (Galliussi et al. 2020, children with and without dyslexia); no low-vision study shows a speed gain from extra spacing, so it is a comfort option (6.6).
 Font: the site's own font by default (defaults stay light, 6.6); bundled Atkinson Hyperlegible is the first choice when a font is chosen, with alternatives; described as "designed for distinct letters", not as proven.
-Weight: the default avoids thin text rather than adding bold; extra weight with outline fallback is a comfort option.
+Weight: letter thickness is an outline in the text colour, for any font and without moving the layout: Normal (the site's own), Thicker and Thickest, a comfort option; thin site text stays as it is unless a thicker setting is chosen.
 Line width: off by default; at large sizes it never goes below 13 characters per line, since low-vision readers need about 8 to 13 for near-full speed (Atilgan, Xiong and Legge 2020).
 Keep the reader's place: when settings change (live preview, profile switch), the text under the reader stays in view (scroll anchoring).
 
@@ -168,6 +168,7 @@ Approved (Dec 31, 2026): Firefox end-to-end tests drive Firefox over WebDriver B
 Approved (Jan 1, 2027): the 5 ms text-stage budget applies per document, averaged over the page and its frames (11).
 Approved (Jan 1, 2027), from early testing: low-vision usefulness first; the popup redesign, text thickness and font, and presets come before the themes, and the shortcut and per-site zoom after them (15).
 Approved (Jan 1, 2027), from the popup mockup review: dark colours a near-black blue-grey with a soft blue (#79B8FF), light colours blue-grey with a deeper blue (#1B4FA6), following the system setting; the text controls live under More settings, and the presets come with step 10 (9, 15).
+Approved (Jan 2, 2027): letter thickness is an outline only, from normal weight up; no automatic raising of thin text (6.2).
 Open: browser-only v1 (no desktop or mobile app in v1); Firefox add-on id (16).
 
 ## 15. Order of work (small PRs)
@@ -181,7 +182,7 @@ Beta 0.1:
 6. Text stage, part 2: shadow roots and page watcher, keeping the reader's place, plus the first end-to-end tests (Chromium and Firefox). Done.
 7. Popup: per-site on/off, basic controls, the "can't reach this site" notice; first axe checks. Early testing starts. Done (the profile switch moved to step 10).
 8. Popup for low vision (9): from a reviewed mockup: much larger text and controls, strong contrast, light or dark from the system setting, plain words, and More settings with the font, spacing, line-height, line-length and no-justify controls.
-9. Text thickness (weight, with outline fallback) and the bundled Atkinson Hyperlegible font (6.2).
+9. Text thickness (an outline, 6.2) and the bundled Atkinson Hyperlegible font (6.2).
 10. Presets by effect (5), shown as the "Look" choice on the popup's home screen, and the profile switch.
 11. Theme, part 1: glare themes through the adapter, pre-style, forced colours.
 12. Theme, part 2: brightness and contrast.

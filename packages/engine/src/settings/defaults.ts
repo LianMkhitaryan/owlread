@@ -5,8 +5,8 @@ export const RANGES = {
   sizePercent: { min: 50, max: 400 },
   // Browser zoom limits (Chrome 25 to 500, Firefox 30 to 500).
   siteZoomPercent: { min: 30, max: 500 },
-  // CSS font-weight scale.
-  weight: { min: 100, max: 900 },
+  // Letter thickness on the CSS font-weight scale, from normal (400): thinner is never set (6.2).
+  weight: { min: 400, max: 900 },
   spacing: { min: 0, max: 1 },
   letterSpacingEm: { min: 0, max: 0.5 },
   wordSpacingEm: { min: 0, max: 1 },

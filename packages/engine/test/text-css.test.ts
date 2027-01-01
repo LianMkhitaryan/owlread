@@ -25,6 +25,7 @@ describe('textStyle', () => {
     expect(styleFor({ text: { weight: 600 } })).toEqual({ features: ['weight'], variables: { '--owlread-stroke': '0.03em' } });
     expect(styleFor({ text: { weight: 900 } }).variables['--owlread-stroke']).toBe('0.075em');
     expect(styleFor({ text: { weight: 400 } }).features).toEqual([]);
+    // Thinner than normal is clamped to normal (6.2).
     expect(styleFor({ text: { weight: 300 } }).features).toEqual([]);
   });
 
