@@ -25,4 +25,5 @@ Firefox 162 (WebDriver) on example.com.
 
 ## Limits of this spike
 Latin and Latin-extended only. Italic styles not bundled (browsers slant the regular face). First paint
-on a page may show the fallback font (Verdana) until the bytes load.
+on a page may show the fallback font (Verdana) until the bytes load; a Verdana stand-in sized to Atkinson's
+metrics was added later so that lines don't re-wrap.

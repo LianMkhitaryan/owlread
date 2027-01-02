@@ -47,9 +47,16 @@ const FRAME = `<!doctype html><html lang="en"><head><title>Frame</title></head><
 // 30 same-site iframes, as embeds, ads and widgets would be.
 const FRAMES = `<!doctype html><html lang="en"><head><title>Many frames</title></head><body>${paragraphs(10)}
 ${Array.from({ length: 30 }, (_, index) => `<iframe src="/frame/${index}" width="300" height="150"></iframe>`).join('\n')}</body></html>`;
-const PAGES = { 'https://article.bench/': ARTICLE, 'https://frames.bench/': FRAMES };
+// The same pages again with the bundled font chosen for those sites, as three of the looks choose it.
+const PAGES = {
+  'https://article.bench/': ARTICLE,
+  'https://frames.bench/': FRAMES,
+  'https://font.bench/': ARTICLE,
+  'https://fontframes.bench/': FRAMES,
+};
 // Documents that run Owlread on each page: the page itself, plus its frames.
-const DOCUMENTS = { 'https://article.bench/': 1, 'https://frames.bench/': 31 };
+const DOCUMENTS = { 'https://article.bench/': 1, 'https://frames.bench/': 31, 'https://font.bench/': 1, 'https://fontframes.bench/': 31 };
+const FONT_SITES = ['font.bench', 'fontframes.bench'];
 
 /**
  * Whether the build names its idle worker. The change under test must, so idle time is never silently
@@ -100,7 +107,9 @@ async function openBrowser(build) {
     args: [`--disable-extensions-except=${build}`, `--load-extension=${build}`],
   });
   for (const [url, body] of Object.entries(PAGES)) await context.route(url, (route) => route.fulfill({ contentType: 'text/html', body }));
-  await context.route('https://frames.bench/frame/*', (route) => route.fulfill({ contentType: 'text/html', body: FRAME }));
+  for (const host of ['frames.bench', 'fontframes.bench']) {
+    await context.route(`https://${host}/frame/*`, (route) => route.fulfill({ contentType: 'text/html', body: FRAME }));
+  }
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
   // Text size 150% everywhere, so every stage that runs on a normal page runs here.
   const meta = (id) => ({ id, updatedAt: 1000, deviceId: 'device-bench' });
@@ -108,11 +117,14 @@ async function openBrowser(build) {
     schemaVersion: 1,
     activeProfileId: 'profile-bench',
     consents: { sync: false },
-    sites: [],
-    // BENCH_FONT=atkinson measures the bundled font's cost too (locally; CI keeps the site's font).
-    profiles: [{ ...meta('profile-bench'), name: 'Bench', preset: null, settings: { text: { sizePercent: 150, ...(process.env.BENCH_FONT ? { font: process.env.BENCH_FONT } : {}) } } }],
+    sites: FONT_SITES.map((host, index) => ({ ...meta(`site-bench-${index}`), host, wholeDomain: false, settings: { text: { font: 'atkinson' } } })),
+    profiles: [{ ...meta('profile-bench'), name: 'Bench', preset: null, settings: { text: { sizePercent: 150 } } }],
   };
   await worker.evaluate((value) => chrome.storage.local.set({ data: value }), data);
+  // The background stores the bundled font on start; measure only once it is there.
+  await worker.evaluate(async () => {
+    for (let tries = 0; tries < 100 && !(await chrome.storage.local.get('fonts')).fonts; tries++) await new Promise((resolve) => setTimeout(resolve, 50));
+  });
   return context;
 }
 
@@ -141,60 +153,86 @@ async function main() {
     }
     opened[name] = await openBrowser(build);
   }
-  const runs = {};
-  for (const name of Object.keys(builds)) runs[name] = Object.fromEntries(Object.keys(PAGES).map((url) => [url, []]));
-  for (const url of Object.keys(PAGES)) {
-    // One warm-up load per build, not counted.
-    for (const context of Object.values(opened)) await measure(context, url);
-    for (let run = 0; run < RUNS; run++) {
-      const order = Object.entries(opened);
-      if (run % 2 === 1) order.reverse();
-      for (const [name, context] of order) runs[name][url].push(await measure(context, url));
+  // Measures the given pages in every build, turn about, and sums up each build's runs.
+  const measurePages = async (urls) => {
+    const runs = {};
+    for (const name of Object.keys(builds)) runs[name] = Object.fromEntries(urls.map((url) => [url, []]));
+    for (const url of urls) {
+      // One warm-up load per build, not counted.
+      for (const context of Object.values(opened)) await measure(context, url);
+      for (let run = 0; run < RUNS; run++) {
+        const order = Object.entries(opened);
+        if (run % 2 === 1) order.reverse();
+        for (const [name, context] of order) runs[name][url].push(await measure(context, url));
+      }
     }
-  }
-  for (const context of Object.values(opened)) await context.close();
-  const results = {};
-  for (const [name, pages] of Object.entries(runs)) {
-    results[name] = {};
-    for (const [url, list] of Object.entries(pages)) {
-      results[name][url] = {
-        blocking: median(list.map((run) => run.total - run.idle)),
-        idle: median(list.map((run) => run.idle)),
-        // For comparing builds.
-        fastBlocking: lowerQuartile(list.map((run) => run.total - run.idle)),
-        fastTotal: lowerQuartile(list.map((run) => run.total)),
-      };
+    const results = {};
+    for (const [name, pages] of Object.entries(runs)) {
+      results[name] = {};
+      for (const [url, list] of Object.entries(pages)) {
+        results[name][url] = {
+          blocking: median(list.map((run) => run.total - run.idle)),
+          idle: median(list.map((run) => run.idle)),
+          // For comparing builds.
+          fastBlocking: lowerQuartile(list.map((run) => run.total - run.idle)),
+          fastTotal: lowerQuartile(list.map((run) => run.total)),
+        };
+      }
     }
-  }
+    return results;
+  };
 
+  // Slowdowns of one page against the base: on total time, which stays steady, and on blocking time
+  // with a wider margin, as how work splits between blocking and idle moves from run to run.
+  const slowdowns = (results, url) => {
+    const head = results.head[url];
+    const was = results.base[url];
+    const found = [];
+    const change = was.fastTotal > 0 ? (head.fastTotal - was.fastTotal) / was.fastTotal : 0;
+    if (change > SLOWDOWN && head.fastTotal - was.fastTotal >= NOISE_FLOOR) {
+      found.push(`${url}: total time ${ms(was.fastTotal)} → ${ms(head.fastTotal)}, more than ${SLOWDOWN * 100}% slower`);
+    }
+    const blockingChange = was.fastBlocking > 0 ? (head.fastBlocking - was.fastBlocking) / was.fastBlocking : 0;
+    if (blockingChange > SLOWDOWN && head.fastBlocking - was.fastBlocking >= BLOCKING_NOISE_FLOOR) {
+      found.push(`${url}: blocking time ${ms(was.fastBlocking)} → ${ms(head.fastBlocking)}, more than ${SLOWDOWN * 100}% slower`);
+    }
+    return { found, change };
+  };
+
+  const urls = Object.keys(PAGES);
+  const results = await measurePages(urls);
   const failures = [];
   console.log(`Owlread script time per page load, Chromium, median of ${RUNS} runs (builds compared on their fastest quarter):`);
-  for (const url of Object.keys(PAGES)) {
+  const slowPages = [];
+  for (const url of urls) {
     const head = results.head[url];
     const perDocument = DOCUMENTS[url] > 1 ? ` (${ms(head.blocking / DOCUMENTS[url])} per document)` : '';
-    let line = `  ${url.padEnd(24)} blocking ${ms(head.blocking)}${perDocument}, idle ${ms(head.idle)}`;
+    let line = `  ${url.padEnd(27)} blocking ${ms(head.blocking)}${perDocument}, idle ${ms(head.idle)}`;
     if (results.base) {
       const was = results.base[url];
-      // Compared on total time, which stays steady, and on blocking time with a wider margin, as how
-      // work splits between blocking and idle moves from run to run.
-      const total = head.fastTotal;
-      const baseTotal = was.fastTotal;
-      const change = baseTotal > 0 ? (total - baseTotal) / baseTotal : 0;
+      const { found, change } = slowdowns(results, url);
       line += ` (base: blocking ${ms(was.blocking)}, idle ${ms(was.idle)}; total ${change >= 0 ? '+' : ''}${(change * 100).toFixed(0)}%)`;
-      if (change > SLOWDOWN && total - baseTotal >= NOISE_FLOOR) {
-        failures.push(`${url}: total time ${ms(baseTotal)} → ${ms(total)}, more than ${SLOWDOWN * 100}% slower`);
-      }
-      // Work moved from idle time into the page's way, with the total unchanged, still fails.
-      const blockingChange = was.fastBlocking > 0 ? (head.fastBlocking - was.fastBlocking) / was.fastBlocking : 0;
-      if (blockingChange > SLOWDOWN && head.fastBlocking - was.fastBlocking >= BLOCKING_NOISE_FLOOR) {
-        failures.push(`${url}: blocking time ${ms(was.fastBlocking)} → ${ms(head.fastBlocking)}, more than ${SLOWDOWN * 100}% slower`);
-      }
+      if (found.length > 0) slowPages.push(url);
     }
     console.log(line);
   }
+  // A page that looks slower is measured again: on a shared machine one round can be off by 30% or more,
+  // while a real slowdown shows both times.
+  if (slowPages.length > 0) {
+    console.log(`Measuring again: ${slowPages.join(', ')}`);
+    const again = await measurePages(slowPages);
+    for (const url of slowPages) {
+      const first = slowdowns(results, url).found;
+      const second = slowdowns(again, url);
+      console.log(`  ${url.padEnd(27)} again: total ${second.change >= 0 ? '+' : ''}${(second.change * 100).toFixed(0)}%`);
+      if (second.found.length > 0) failures.push(...first, ...second.found.map((text) => `${text} (measured again)`));
+    }
+  }
+  for (const context of Object.values(opened)) await context.close();
+
   // The budget is in ms, so it depends on the machine: on CI runners the limit is CI_BUDGET, and going
   // over BUDGET there is a warning only.
-  for (const url of Object.keys(PAGES)) {
+  for (const url of urls) {
     const perDocument = results.head[url].blocking / DOCUMENTS[url];
     const limit = process.env.CI ? CI_BUDGET : BUDGET;
     if (perDocument > limit) failures.push(`${url}: blocking time ${ms(perDocument)} per document is over the ${limit} ms limit`);

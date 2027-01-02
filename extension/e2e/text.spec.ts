@@ -70,11 +70,36 @@ test('draws text in the bundled Atkinson Hyperlegible, with no extension address
   await expect.poll(rendered).toEqual(['Atkinson Hyperlegible']);
   // Drawn with the faces Owlread added, not a copy installed on the machine.
   expect(await page.evaluate(() => [...document.fonts].filter((face) => face.family === 'Atkinson Hyperlegible' && face.status === 'loaded').length)).toBe(4);
+  // The stand-in comes as CSS in Owlread's values element.
+  expect(await page.locator('style[data-owlread-values]').evaluate((element) => element.textContent?.includes('Atkinson Hyperlegible Fallback'))).toBe(true);
   const visible = await page.evaluate(() => ({
     urls: performance.getEntries().filter((entry) => entry.name.includes('extension://')).length,
     markup: document.documentElement.outerHTML.includes('extension://'),
   }));
   expect(visible).toEqual({ urls: 0, markup: false });
+
+  // The stand-in used until the font arrives breaks lines like Atkinson, so nothing re-wraps (rule 4).
+  const lines = await page.evaluate(async () => {
+    await document.fonts.ready;
+    const text = 'Keratoconus is an eye disorder in which the cornea, the transparent front part of the eye, gradually thins and bulges outward into a cone shape. This causes distorted vision, including blurry vision, double vision, increased nearsightedness, irregular astigmatism and light sensitivity. '.repeat(3);
+    const count = (family: string, weight: string) => {
+      const box = document.createElement('div');
+      Object.assign(box.style, { width: '560px', fontSize: '18px', lineHeight: '24px', fontFamily: family, fontWeight: weight, position: 'absolute', visibility: 'hidden' });
+      box.textContent = text;
+      document.body.append(box);
+      const result = Math.round(box.getBoundingClientRect().height / 24);
+      box.remove();
+      return result;
+    };
+    return {
+      regular: [count('"Atkinson Hyperlegible"', '400'), count('"Atkinson Hyperlegible Fallback"', '400')],
+      bold: [count('"Atkinson Hyperlegible"', '700'), count('"Atkinson Hyperlegible Fallback"', '700')],
+    };
+  });
+  // Atkinson and its stand-in take the same lines. (Plain Verdana takes more where it is installed;
+  // Linux CI machines have only its look-alike, so that isn't checked.)
+  expect(Math.abs(lines.regular[0]! - lines.regular[1]!)).toBeLessThanOrEqual(1);
+  expect(Math.abs(lines.bold[0]! - lines.bold[1]!)).toBeLessThanOrEqual(1);
 
   // Another font chosen: the bundled one leaves the page.
   Object.assign(data.profiles[0]!.settings.text, { font: 'verdana' });

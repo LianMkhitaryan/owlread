@@ -5,6 +5,24 @@
 import { browser } from 'wxt/browser';
 
 export const FONT_FAMILY = 'Atkinson Hyperlegible';
+// Until the bundled faces are added, the browser's own Verdana stands in, sized to Atkinson's letter
+// widths and line metrics, so lines break the same and don't move when the font swaps in (rule 4).
+// Measured in Chromium on a mixed English sample: Atkinson is 85.8% of Verdana's width (bold 83.4%);
+// ascent 0.95 and descent 0.29 em. DejaVu Sans, on Linux, has Verdana's widths.
+export const FALLBACK_FAMILY = 'Atkinson Hyperlegible Fallback';
+// Overrides are scaled by size-adjust, so they are set to land on Atkinson's own metrics.
+const fallbackFace = (source: string, weight: number, scale: number): string =>
+  `@font-face { font-family: "${FALLBACK_FAMILY}"; src: ${source}; font-weight: ${weight}; size-adjust: ${(scale * 100).toFixed(1)}%; ` +
+  `ascent-override: ${((0.95 / scale) * 100).toFixed(1)}%; descent-override: ${((0.29 / scale) * 100).toFixed(1)}%; line-gap-override: 0%; }`;
+/**
+ * The stand-in as CSS, for Owlread's own values element while the font is chosen: the browser sets
+ * it up by itself, with no script time (a FontFace made from script cost about 4 ms, 11).
+ */
+export const FALLBACK_CSS = [
+  fallbackFace('local("Verdana"), local("DejaVu Sans")', 400, 0.858),
+  fallbackFace('local("Verdana Bold"), local("Verdana-Bold"), local("DejaVu Sans Bold")', 700, 0.834),
+].join('\n');
+
 export const FONTS_KEY = 'fonts';
 // The faces needed first (Latin, regular and bold), and the rest (Latin-extended), read when idle.
 export const FONTS_EXTRA_KEY = 'fonts-extra';
