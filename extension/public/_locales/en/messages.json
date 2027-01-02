@@ -30,7 +30,7 @@
   "font": { "message": "Font" },
   "fontSite": { "message": "Site’s own" },
   "fontSystem": { "message": "System" },
-  "letterSpacing": { "message": "Space between letters and words" },
+  "letterSpacing": { "message": "Letter and word spacing" },
   "spacingNone": { "message": "None" },
   "spacingLittle": { "message": "A little" },
   "spacingMore": { "message": "More" },

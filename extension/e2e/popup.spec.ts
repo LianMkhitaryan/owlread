@@ -69,7 +69,7 @@ test('More settings change the open page and go back', async ({ context, setData
   await expect.poll(() => text.evaluate((element) => getComputedStyle(element).lineHeight)).toBe(
     await text.evaluate((element) => `${parseFloat(getComputedStyle(element).fontSize) * 2}px`),
   );
-  await popup.getByRole('group', { name: 'Space between letters and words' }).getByRole('button', { name: 'Most' }).click();
+  await popup.getByRole('group', { name: 'Letter and word spacing' }).getByRole('button', { name: 'Most' }).click();
   // Linked spacing at its most: 0.5 em between letters and 1 em between words (5, 6.2).
   const spacing = await text.evaluate((element) => {
     const style = getComputedStyle(element);
