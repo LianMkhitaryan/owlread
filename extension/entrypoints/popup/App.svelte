@@ -330,6 +330,7 @@
         ] as const}
         value={allSites.font}
         otherLabel={t('custom')}
+        columns={2}
         disabled={!writable}
         onchange={(font) => setText('font', { font })}
       />
@@ -403,8 +404,8 @@
 </main>
 
 <style>
-  /* Low vision first (9): Atkinson-sized type in rem so the browser's text size applies, controls at
-     least 52 px, 2 px borders, text contrast at least 7:1 with no pure black or white, light or dark
+  /* Low vision first (9): clear rather than big. Type in rem so the browser's text size applies, 16 px
+     text, controls at least 44 px, 2 px borders, text contrast at least 7:1 with no pure black or white, light or dark
      from the system setting, and a focus ring in a colour of its own. */
   :global(html) {
     color-scheme: light dark;
@@ -439,17 +440,17 @@
     margin: 0;
     color: var(--text);
     background: var(--bg);
-    font: 1.25rem/1.4 Verdana, system-ui, sans-serif;
+    font: 1rem/1.45 Verdana, system-ui, sans-serif;
   }
   main {
-    width: 25rem;
+    width: 22rem;
     max-width: 100%;
     margin: 0 auto;
     box-sizing: border-box;
-    padding: 1.25rem;
+    padding: 1rem;
     display: flex;
     flex-direction: column;
-    gap: 1.25rem;
+    gap: 1rem;
   }
   header,
   .size-heading {
@@ -460,34 +461,34 @@
   }
   h1 {
     margin: 0;
-    font-size: 1.625rem;
+    font-size: 1.25rem;
   }
   h2,
   h3 {
     margin: 0;
-    font-size: 1.375rem;
+    font-size: 1.0625rem;
   }
   p {
     margin: 0;
   }
   .muted {
     color: var(--muted);
-    font-size: 1.125rem;
+    font-size: 0.9375rem;
     overflow-wrap: anywhere;
   }
   .notice {
     padding: 0.75rem 1rem;
-    border-radius: 1rem;
+    border-radius: 0.75rem;
     background: var(--notice);
   }
   .card {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 1rem;
-    padding: 1rem;
+    gap: 0.75rem;
+    padding: 0.75rem 0.875rem;
     border: 2px solid var(--line);
-    border-radius: 1rem;
+    border-radius: 0.75rem;
     background: var(--surface);
   }
   .card.column {
@@ -501,7 +502,7 @@
     gap: 0.5rem;
   }
   output {
-    font-size: 1.875rem;
+    font-size: 1.375rem;
     font-weight: 700;
   }
   button {
@@ -512,10 +513,10 @@
   }
   .switch {
     flex: none;
-    width: 6rem;
-    min-height: 3.5rem;
+    width: 4.5rem;
+    min-height: 2.75rem;
     border: 2px solid var(--line);
-    border-radius: 1.75rem;
+    border-radius: 1.375rem;
     background: var(--off);
   }
   .switch[aria-checked='true'] {
@@ -527,16 +528,16 @@
     gap: 0.25rem;
     padding: 0.25rem;
     border: 2px solid var(--line);
-    border-radius: 1rem;
+    border-radius: 0.75rem;
     background: var(--track);
   }
   .strip.two {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .strip button {
-    min-height: 3.75rem;
+    min-height: 2.75rem;
     border: 2px solid var(--line);
-    border-radius: 0.75rem;
+    border-radius: 0.625rem;
     background: var(--surface);
   }
   .strip button,
@@ -560,10 +561,10 @@
   }
   .more {
     justify-content: space-between;
-    min-height: 3.75rem;
-    padding: 0 1.125rem;
+    min-height: 2.75rem;
+    padding: 0 0.875rem;
     border: 2px solid var(--accent);
-    border-radius: 1rem;
+    border-radius: 0.75rem;
     background: var(--surface);
     color: var(--accent);
   }
@@ -573,23 +574,23 @@
     gap: 0.75rem;
   }
   .back {
-    min-height: 3.5rem;
-    padding: 0 0.875rem;
+    min-height: 2.75rem;
+    padding: 0 0.75rem;
     border: 2px solid var(--line);
-    border-radius: 1rem;
+    border-radius: 0.75rem;
     background: var(--surface);
   }
   .action {
-    min-height: 3.5rem;
+    min-height: 2.75rem;
     border: 2px solid var(--accent);
-    border-radius: 1rem;
+    border-radius: 0.75rem;
     background: var(--accent);
     color: var(--on-accent);
   }
   svg {
     flex: none;
-    width: 1.375rem;
-    height: 1.375rem;
+    width: 1.125rem;
+    height: 1.125rem;
     fill: none;
     stroke: currentColor;
     stroke-width: 3;
