@@ -112,7 +112,8 @@ export function shadowTextCss(features: readonly TextFeature[]): string {
 }
 
 const FONT_STACKS: Record<Exclude<Font, 'site'>, string> = {
-  atkinson: '"Atkinson Hyperlegible", Verdana, sans-serif',
+  // The fallback face stands in, sized to Atkinson, until the bundled font is added (6.2).
+  atkinson: '"Atkinson Hyperlegible", "Atkinson Hyperlegible Fallback", Verdana, sans-serif',
   verdana: 'Verdana, sans-serif',
   system: 'system-ui, sans-serif',
 };

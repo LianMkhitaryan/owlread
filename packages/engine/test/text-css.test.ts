@@ -30,7 +30,7 @@ describe('textStyle', () => {
   });
 
   it('sets a font stack with fallbacks', () => {
-    expect(styleFor({ text: { font: 'atkinson' } }).variables['--owlread-font']).toBe('"Atkinson Hyperlegible", Verdana, sans-serif');
+    expect(styleFor({ text: { font: 'atkinson' } }).variables['--owlread-font']).toBe('"Atkinson Hyperlegible", "Atkinson Hyperlegible Fallback", Verdana, sans-serif');
     expect(styleFor({ text: { font: 'verdana' } }).variables['--owlread-font']).toBe('Verdana, sans-serif');
     expect(styleFor({ text: { font: 'system' } }).variables['--owlread-font']).toBe('system-ui, sans-serif');
   });

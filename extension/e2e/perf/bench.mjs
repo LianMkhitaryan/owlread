@@ -47,9 +47,16 @@ const FRAME = `<!doctype html><html lang="en"><head><title>Frame</title></head><
 // 30 same-site iframes, as embeds, ads and widgets would be.
 const FRAMES = `<!doctype html><html lang="en"><head><title>Many frames</title></head><body>${paragraphs(10)}
 ${Array.from({ length: 30 }, (_, index) => `<iframe src="/frame/${index}" width="300" height="150"></iframe>`).join('\n')}</body></html>`;
-const PAGES = { 'https://article.bench/': ARTICLE, 'https://frames.bench/': FRAMES };
+// The same pages again with the bundled font chosen for those sites, as three of the looks choose it.
+const PAGES = {
+  'https://article.bench/': ARTICLE,
+  'https://frames.bench/': FRAMES,
+  'https://font.bench/': ARTICLE,
+  'https://fontframes.bench/': FRAMES,
+};
 // Documents that run Owlread on each page: the page itself, plus its frames.
-const DOCUMENTS = { 'https://article.bench/': 1, 'https://frames.bench/': 31 };
+const DOCUMENTS = { 'https://article.bench/': 1, 'https://frames.bench/': 31, 'https://font.bench/': 1, 'https://fontframes.bench/': 31 };
+const FONT_SITES = ['font.bench', 'fontframes.bench'];
 
 /**
  * Whether the build names its idle worker. The change under test must, so idle time is never silently
@@ -100,7 +107,9 @@ async function openBrowser(build) {
     args: [`--disable-extensions-except=${build}`, `--load-extension=${build}`],
   });
   for (const [url, body] of Object.entries(PAGES)) await context.route(url, (route) => route.fulfill({ contentType: 'text/html', body }));
-  await context.route('https://frames.bench/frame/*', (route) => route.fulfill({ contentType: 'text/html', body: FRAME }));
+  for (const host of ['frames.bench', 'fontframes.bench']) {
+    await context.route(`https://${host}/frame/*`, (route) => route.fulfill({ contentType: 'text/html', body: FRAME }));
+  }
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
   // Text size 150% everywhere, so every stage that runs on a normal page runs here.
   const meta = (id) => ({ id, updatedAt: 1000, deviceId: 'device-bench' });
@@ -108,11 +117,14 @@ async function openBrowser(build) {
     schemaVersion: 1,
     activeProfileId: 'profile-bench',
     consents: { sync: false },
-    sites: [],
-    // BENCH_FONT=atkinson measures the bundled font's cost too (locally; CI keeps the site's font).
-    profiles: [{ ...meta('profile-bench'), name: 'Bench', preset: null, settings: { text: { sizePercent: 150, ...(process.env.BENCH_FONT ? { font: process.env.BENCH_FONT } : {}) } } }],
+    sites: FONT_SITES.map((host, index) => ({ ...meta(`site-bench-${index}`), host, wholeDomain: false, settings: { text: { font: 'atkinson' } } })),
+    profiles: [{ ...meta('profile-bench'), name: 'Bench', preset: null, settings: { text: { sizePercent: 150 } } }],
   };
   await worker.evaluate((value) => chrome.storage.local.set({ data: value }), data);
+  // The background stores the bundled font on start; measure only once it is there.
+  await worker.evaluate(async () => {
+    for (let tries = 0; tries < 100 && !(await chrome.storage.local.get('fonts')).fonts; tries++) await new Promise((resolve) => setTimeout(resolve, 50));
+  });
   return context;
 }
 
@@ -172,7 +184,7 @@ async function main() {
   for (const url of Object.keys(PAGES)) {
     const head = results.head[url];
     const perDocument = DOCUMENTS[url] > 1 ? ` (${ms(head.blocking / DOCUMENTS[url])} per document)` : '';
-    let line = `  ${url.padEnd(24)} blocking ${ms(head.blocking)}${perDocument}, idle ${ms(head.idle)}`;
+    let line = `  ${url.padEnd(27)} blocking ${ms(head.blocking)}${perDocument}, idle ${ms(head.idle)}`;
     if (results.base) {
       const was = results.base[url];
       // Compared on total time, which stays steady, and on blocking time with a wider margin, as how

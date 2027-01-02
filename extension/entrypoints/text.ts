@@ -8,7 +8,7 @@ import 'virtual:owlread-text.css';
 import { layersFor, resolveSettings, ROOT_ATTRIBUTE, textStyle, type TextStyle } from '@owlread/engine';
 import { browser } from 'wxt/browser';
 import { findReadingPlace } from '../lib/anchor';
-import { createPageFont, FONT_FAMILY } from '../lib/fonts';
+import { createPageFont, FALLBACK_CSS, FONT_FAMILY } from '../lib/fonts';
 import { createShadowStyles } from '../lib/shadow';
 import { onDataChanged, readData } from '../lib/storage';
 
@@ -127,7 +127,9 @@ export default defineUnlistedScript(() => {
         valuesElement = document.createElement('style');
         valuesElement.setAttribute(VALUES_ATTRIBUTE, '');
       }
-      const text = `:root { ${declarations.join(' ')} }`;
+      // With the bundled font chosen, its matched stand-in comes with the values (6.2).
+      const fallback = style.variables['--owlread-font']?.includes(FONT_FAMILY) ? `\n${FALLBACK_CSS}` : '';
+      const text = `:root { ${declarations.join(' ')} }${fallback}`;
       if (valuesElement.textContent !== text) valuesElement.textContent = text;
       placeValues();
     }
